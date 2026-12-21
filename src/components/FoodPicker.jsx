@@ -16,6 +16,7 @@ import { COMPLEMENT_CATEGORY } from '../lib/foodCategories'
 import { getComplementNutrients } from '../lib/complementNutrients'
 import MacroPreview from './MacroPreview'
 import FodmapPanel from './FodmapPanel'
+import GlycemicPanel from './GlycemicPanel'
 import ComplementNutrientPills from './ComplementNutrientPills'
 import RecipeQuantityAdjustModal from './RecipeQuantityAdjustModal'
 import FoodHistorySection from './FoodHistorySection'
@@ -1214,6 +1215,10 @@ const selectHistoryQty = (g) => {
 
                 {/* Macro preview */}
                 <MacroPreview food={selected} qty={qty} />
+
+                {/* Charge glycémique à la quantité saisie et à la portion
+                    habituelle (si activé dans le Profil) */}
+                <GlycemicPanel food={selected} qty={qty} />
 
                 {/* FODMAP à la quantité saisie (si activé dans le Profil) —
                     pour une recette, avec les grammages d'ingrédients

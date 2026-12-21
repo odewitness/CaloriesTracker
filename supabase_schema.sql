@@ -347,7 +347,13 @@ create table if not exists settings (
   -- { card_visible, objectif_min, seuil_nuit_courte_min, conseils_jour,
   --   afficher_calendrier }. Fusionné côté client avec SLEEP_DEFAULTS
   -- (src/lib/sleep.js). Carte visible par défaut.
-  sommeil jsonb not null default '{"card_visible":true,"objectif_min":480,"seuil_nuit_courte_min":45,"conseils_jour":true,"afficher_calendrier":false}'::jsonb
+  sommeil jsonb not null default '{"card_visible":true,"objectif_min":480,"seuil_nuit_courte_min":45,"conseils_jour":true,"afficher_calendrier":false}'::jsonb,
+  -- Ajoutée le 2026-12-21 (chantier « Index et charge glycémiques », Palier 1
+  -- — voir supabase/sql/glycemie_settings_setup.sql et docs/index-glycemique.md).
+  -- { enabled, objectif_cg } : affiche la charge glycémique ; objectif de CG
+  -- journalière facultatif (Palier 2, null = aucun). Fusionné côté client
+  -- avec GLYCEMIC_DEFAULTS (src/lib/glycemic.js). Défaut = désactivé (opt-in).
+  glycemie jsonb not null default '{"enabled":false,"objectif_cg":null}'::jsonb
 );
 
 insert into settings (id) values (1) on conflict (id) do nothing;

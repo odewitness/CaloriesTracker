@@ -7,6 +7,11 @@
 // push".
 export const CHANGELOG = [
   {
+    date: '2026-12-21',
+    title: 'La charge glycémique de tes aliments',
+    description: "Dans Profil > Glycémie, tu peux afficher la charge glycémique : quand tu ajoutes un aliment, ouvres une ligne de ton journal ou une fiche de l'explorateur, tu vois combien ta portion fait monter le sucre dans le sang (faible, modérée ou élevée), l'index glycémique de l'aliment, et la charge pour ta portion habituelle. C'est un repère, pas une règle : la cuisson et le reste du repas comptent aussi.",
+  },
+  {
     date: '2026-09-30',
     title: 'Des stats Digestion et Sommeil plus justes',
     description: "Dans Historique > Digestion et Historique > Sommeil, les chiffres commencent maintenant au premier jour où tu as noté un passage ou une nuit. Les jours d'avant ne comptent plus comme des jours « sans », donc tes moyennes et pourcentages reflètent vraiment ce que tu as suivi.",

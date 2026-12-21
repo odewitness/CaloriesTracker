@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react'
 import { X, ChevronLeft, BookOpen } from 'lucide-react'
 import NutrientPanel from './NutrientPanel'
 import FodmapPanel from './FodmapPanel'
+import GlycemicPanel from './GlycemicPanel'
 import { ALL_NUTRIENT_KEYS } from '../lib/nutrients'
 import { entryToFood } from '../lib/journalEntry'
 import { useBackButton } from '../hooks/useBackButton'
@@ -153,6 +154,8 @@ export default function FoodDetailModal({ entry, onUpdate, onClose, onBack, onOp
           )}
 
           <NutrientPanel totals={live} hasEntries={true} defaultOpen={true} />
+
+          <GlycemicPanel food={fodmapFood} qty={qty} />
 
           <FodmapPanel food={fodmapFood} qty={qty} ingredientsDetail={entry.ingredients_detail} />
 

@@ -2,7 +2,7 @@
 
 Document d'étude préalable (science, données, calcul, fonctionnalités,
 architecture). Décisions de cadrage prises le 2026-12-21 (§10). Suivi
-d'avancement : §9 (Palier 0 fait le 2026-12-21). Même démarche que `docs/fodmap.md`, dont ce chantier reprend
+d'avancement : §9 (Paliers 0 et 1 faits le 2026-12-21). Même démarche que `docs/fodmap.md`, dont ce chantier reprend
 l'architecture (table curatée + calcul à la lecture).
 Créé le 2026-12-21.
 
@@ -171,8 +171,9 @@ Choix de la portion, par priorité (décidé le 2026-12-21) :
 1. **ta portion habituelle** : médiane des `qty_g` de cet aliment dans ton
    journal (si au moins 3 entrées) ;
 2. première portion Ciqual / aliment perso (`portions`) ;
-3. portion de référence de la table curatée (portion standard des tables de
-   Sydney, ex. 150 g de féculents cuits, 120 g de fruit, 30 g de céréales).
+3. à défaut, **100 g** (affiché comme tel). Une portion de référence par
+   famille a été écartée au Palier 1 : les familles de l'app sont trop larges
+   (fruits et légumineuses ensemble, par exemple).
 
 ### 3.6 Calcul à la lecture plutôt que figé dans le journal
 
@@ -400,7 +401,7 @@ Pour ne pas surcharger l'écran :
 | Palier | Contenu | Migration BDD | Taille |
 |---|---|---|---|
 | **0 — Données** | ✅ Fait le 2026-12-21 : `src/lib/glycemicData.js` (91 aliments, source et niveau de confiance pour chacun), d'après les tableaux supplémentaires 1 et 2 d'Atkinson et al. 2021. Couverture : §4.5. Les portions de référence (3ᵉ choix du §3.5) restent à définir par famille au Palier 1. | Non | M |
-| **1 — Fiche aliment** | `glycemic.js`, `GlycemicPanel` (ajout d'aliment, fiche d'une entrée, explorateur) : IG, CG à la quantité saisie, CG à la portion habituelle. Profil > Glycémie (interrupteur) | `settings.glycemie` | M |
+| **1 — Fiche aliment** | ✅ Testé et mergé sur main le 2026-12-21 : `src/lib/glycemic.js` (calcul, borne du §3.2, portion habituelle), `src/components/GlycemicPanel.jsx` (bloc « Charge glycémique » dans l'ajout d'aliment, la fiche d'une entrée du journal et la fiche de l'explorateur ; CG en grand, IG en second, CG à la portion habituelle ; masqué pour les recettes et les aliments à moins de 1 g de glucides /100 g ; couleurs neutres bleu / violet / ambre), Profil > Glycémie (`GlycemicSection.jsx`). Colonne `settings.glycemie` : `supabase/sql/glycemie_settings_setup.sql`, ✅ créée en production le 2026-12-21 et vérifiée (6 lignes `settings`, toutes à `{"enabled": false, "objectif_cg": null}`). Portion habituelle : médiane des 30 dernières saisies (au moins 3), sinon première portion déclarée, sinon 100 g — pas de portion de référence par famille (les familles Ciqual sont trop larges) | `settings.glycemie` | M |
 | **2 — Repas & journée** | CG par repas sous l'en-tête, pastille sur les entrées à CG élevée, carte « Charge glycémique » de la page du jour (clé dans `todaySections.js`), objectif de CG facultatif dans le Profil et jauge colorée sur la carte | Non (champ dans `settings.glycemie`) | M |
 | **3 — Recettes, perso, explorateur** | CG des recettes (par portion, ingrédients qui pèsent le plus), IG saisi à la main pour les aliments perso, mots-clés pour Open Food Facts, tri/filtre dans l'explorateur | `aliments_custom.ig` | M |
 | **4 — Extensions** | CG moyenne dans l'Historique, alternatives à IG plus bas, éventuel lien avec le sport | Non | S–M |
