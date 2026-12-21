@@ -435,6 +435,10 @@ export const DEFAULT_FILTERS = {
   // proposés seulement si l'affichage FODMAP est activé. Appliqués par
   // ExplorerPage (le calcul vit dans fodmap.js).
   fodmap: [],
+  // « Charge glycémique faible à la portion » (chantier glycémie, Palier 3),
+  // proposé seulement si l'affichage de la charge glycémique est activé.
+  // Appliqué par ExplorerPage (le calcul vit dans glycemic.js).
+  lowGl: false,
 }
 
 // Libellés des pastilles FODMAP actives (recopiés de FODMAP_FILTERS pour ne
@@ -521,6 +525,7 @@ export function describeActiveFilters(filters, remainingKcal) {
   for (const k of filters.fodmap || []) {
     out.push({ id: `fodmap:${k}`, kind: 'fodmap', value: k, label: FODMAP_FILTER_LABELS[k] || k })
   }
+  if (filters.lowGl) out.push({ id: 'lowGl', kind: 'lowGl', label: 'Charge glycémique faible' })
   if (filters.favoritesOnly) out.push({ id: 'fav', kind: 'favoritesOnly', label: 'Mes favoris' })
   if (filters.fitsRemainingKcal) {
     out.push({

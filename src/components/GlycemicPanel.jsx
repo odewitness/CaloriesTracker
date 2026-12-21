@@ -2,8 +2,10 @@ import React, { useMemo, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { useSettings } from '../hooks/useSettings'
 import { useFoodHistory } from '../hooks/useFoodHistory'
+import { useCustomGi, useGlRecipe } from '../hooks/useGlycemic'
 import {
-  buildGiProfile, evaluateGl, usualPortion, giLevel, formatGl,
+  buildGiProfile, evaluateGl, usualPortion, giLevel, formatGl, sumGl,
+  recipeGlRows, recipePortionG, glLevel,
   GI_LEVEL_LABEL, GL_LEVEL_LABEL, CONFIDENCE_LABEL, sourceLabel,
   HIDE_BELOW_CARBS_PER_100G,
 } from '../lib/glycemic'
@@ -15,7 +17,8 @@ import {
 // Affiché seulement si activé dans Profil > Glycémie (settings.glycemie.enabled).
 //
 // `food` : objet aliment /100 g (même format que FoodPicker / explorateur /
-//          entryToFood). Les recettes viendront au Palier 3 (rien affiché).
+//          entryToFood). Recette (`_source: 'recette'` + `id`) : CG calculée
+//          à partir de ses ingrédients (Palier 3).
 // `qty`  : quantité en grammes (nombre ou chaîne saisie).
 //
 // Couleurs neutres (garde-fou §8) : un niveau « élevé » n'est pas un reproche.
@@ -54,7 +57,8 @@ function glText(ev) {
 }
 
 function FoodGlycemic({ food, qty }) {
-  const profile = useMemo(() => buildGiProfile(food), [food])
+  const customGi = useCustomGi(food)
+  const profile = useMemo(() => buildGiProfile(food, customGi), [food, customGi])
   const { history } = useFoodHistory(food)
   const [open, setOpen] = useState(false)
   const [aboutOpen, setAboutOpen] = useState(false)
@@ -142,8 +146,85 @@ function FoodGlycemic({ food, qty }) {
   )
 }
 
+// Évaluation d'une portion de recette par ses ingrédients, au format de
+// evaluateGl (gl, level, bounded, carbs) + ce qui manque.
+function evaluateRecipe(data, ctx, qtyG) {
+  const sum = sumGl(recipeGlRows(data, qtyG), ctx)
+  if (sum.empty) return { carbs: 0, gl: 0, level: 'low', bounded: false, sum }
+  if (sum.knownCarbs === 0) {
+    return sum.lowerBound
+      ? { carbs: sum.carbs, gl: null, level: 'unknown', bounded: false, sum }
+      : { carbs: sum.carbs, gl: null, level: 'low', bounded: true, sum }
+  }
+  return {
+    carbs: sum.carbs,
+    gl: sum.gl,
+    level: sum.lowerBound ? 'unknown' : glLevel(sum.gl),
+    bounded: false,
+    lowerBound: sum.lowerBound,
+    sum,
+  }
+}
+
+function recipeGlText(ev) {
+  if (ev.lowerBound) return `CG d’au moins ${formatGl(ev.gl)}`
+  return glText(ev)
+}
+
+function RecipeGlycemic({ food, qty }) {
+  const { data, ctx } = useGlRecipe(food.id)
+  const [aboutOpen, setAboutOpen] = useState(false)
+  if (!data) return null
+  const qtyG = parseFloat(qty) || 0
+  const ev = evaluateRecipe(data, ctx, qtyG)
+  if (ev.sum.empty && qtyG > 0) return null
+  const portionG = recipePortionG(data)
+  const evPortion = portionG ? evaluateRecipe(data, ctx, portionG) : null
+  const showPortion = evPortion && Math.round(portionG) !== Math.round(qtyG)
+  const top = ev.sum.top.slice(0, 3).map(t => t.name)
+
+  return (
+    <div className="card" style={{ marginBottom: 12, overflow: 'hidden', flexShrink: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '13px 16px' }}>
+        <span style={{ flex: 1, minWidth: 0 }}>
+          <span style={{ display: 'block', fontWeight: 600, fontSize: 14 }}>Charge glycémique</span>
+          <span style={{ display: 'block', fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
+            pour {fmtG(qtyG)} de recette · {fmtCarbs(ev.carbs)} de glucides
+          </span>
+        </span>
+        <GlPill level={ev.level} text={recipeGlText(ev)} />
+      </div>
+      <div style={{ padding: '0 16px 12px', fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.5 }}>
+        {top.length > 0 && <div>Surtout : {top.join(', ')}</div>}
+        {ev.sum.unknownCount > 0 && (
+          <div>
+            {ev.sum.unknownCount === 1 ? '1 ingrédient sans IG connu' : `${ev.sum.unknownCount} ingrédients sans IG connu`} ({fmtCarbs(ev.sum.unknownCarbs)} de glucides), non compté{ev.sum.unknownCount > 1 ? 's' : ''}
+          </div>
+        )}
+        {showPortion && (
+          <div>Pour une part ({fmtG(portionG)}) : {recipeGlText(evPortion).replace(' · ', ', ')}</div>
+        )}
+        <button
+          onClick={() => setAboutOpen(o => !o)}
+          style={{ marginTop: 8, fontSize: 12, fontWeight: 600, color: 'var(--green)', fontFamily: 'var(--font)' }}
+        >
+          {aboutOpen ? 'Masquer l’explication' : 'Comment c’est calculé ?'}
+        </button>
+        {aboutOpen && (
+          <div style={{ marginTop: 6, lineHeight: 1.55 }}>
+            Chaque ingrédient compte pour sa part de la portion, et leurs charges glycémiques
+            s’additionnent. La cuisson et le mélange (graisses, fibres, protéines) changent la
+            réponse réelle : c’est un repère, pas un conseil médical.
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 export default function GlycemicPanel({ food, qty }) {
   const { settings } = useSettings()
-  if (!settings.glycemie?.enabled || !food || food._source === 'recette') return null
+  if (!settings.glycemie?.enabled || !food) return null
+  if (food._source === 'recette') return food.id ? <RecipeGlycemic food={food} qty={qty} /> : null
   return <FoodGlycemic food={food} qty={qty} />
 }

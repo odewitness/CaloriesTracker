@@ -447,7 +447,12 @@ create table if not exists aliments_custom (
   -- FODMAP saisi par l'utilisatrice : null = tout calculé ; sinon une clé par
   -- famille réglée { "oligo" | "fructose" | "polyols" | "lactose": "absent" | "present" }.
   -- Lu par buildFodmapProfile (src/lib/fodmap.js), prioritaire sur le calcul.
-  fodmap jsonb
+  fodmap jsonb,
+  -- Ajoutée le 2026-12-21 (chantier « Index et charge glycémiques », Palier 3 —
+  -- voir supabase/sql/glycemie_aliments_custom_setup.sql). IG saisi par
+  -- l'utilisatrice, 1 à 110 ; null = non saisi (estimé d'après le nom).
+  -- Lu par lookupGi (src/lib/glycemic.js).
+  ig smallint check (ig is null or (ig between 1 and 110))
 );
 
 -- 6. TABLE PROFILES (infos utilisateur, 1 ligne par compte auth)

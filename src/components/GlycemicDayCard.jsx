@@ -139,7 +139,8 @@ export default function GlycemicDayCard({ glycemic, mealOrder, objectif }) {
               La charge glycémique d’un repas ou d’une journée est la somme de celles de ses aliments
               (IG × glucides ÷ 100). Repères pour une journée : faible sous 80, modérée de 80 à 120,
               élevée au-delà. Les aliments dont l’IG n’est pas connu ne sont pas additionnés : le total
-              est alors « au moins » ce chiffre. Les recettes ne sont pas encore comptées. C’est un
+              est alors « au moins » ce chiffre. Une recette compte pour ses ingrédients. Pour les
+              produits scannés sans IG connu, l’IG est estimé d’après le nom. C’est un
               repère, pas un conseil médical : la cuisson, le reste du repas et la personne changent
               beaucoup la réponse réelle.
             </div>

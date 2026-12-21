@@ -38,7 +38,7 @@ function ChipGrid({ children }) {
   return <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>{children}</div>
 }
 
-export default function ExplorerFilterSheet({ filters, categories, fodmapEnabled = false, onChange, onClose }) {
+export default function ExplorerFilterSheet({ filters, categories, fodmapEnabled = false, glycemicEnabled = false, onChange, onClose }) {
   useBackButton(onClose)
 
   const toggleIn = (list, value) =>
@@ -49,6 +49,7 @@ export default function ExplorerFilterSheet({ filters, categories, fodmapEnabled
   const activeCount =
     filters.claims.length + filters.categories.length + filters.cooking.length +
     (fodmapEnabled ? filters.fodmap.length : 0) +
+    (glycemicEnabled && filters.lowGl ? 1 : 0) +
     (filters.favoritesOnly ? 1 : 0) + (filters.showSeasonings ? 1 : 0) +
     (filters.fitsRemainingKcal ? 1 : 0)
 
@@ -97,6 +98,31 @@ export default function ExplorerFilterSheet({ filters, categories, fodmapEnabled
             </ExplorerSheetSection>
           )
         })}
+
+        {/* ── Charge glycémique ──
+            Seulement si l'affichage est activé (Profil > Glycémie). Calculée
+            à la portion usuelle ; un aliment dont la CG n'est pas connue ne
+            passe pas le filtre. */}
+        {glycemicEnabled && (
+          <ExplorerSheetSection
+            title="Charge glycémique à la portion"
+            count={filters.lowGl ? 1 : 0}
+            collapsible
+            defaultOpen={!!filters.lowGl}
+          >
+            <ChipGrid>
+              <Chip
+                label="Faible (10 ou moins)"
+                active={!!filters.lowGl}
+                onClick={() => set({ lowGl: !filters.lowGl })}
+              />
+            </ChipGrid>
+            <div style={{ fontSize: 11, color: 'var(--text-hint)', marginTop: 6 }}>
+              Calculée sur la portion affichée (100 g quand l'aliment n'en a pas).
+              Les aliments dont la charge n'est pas connue sont écartés.
+            </div>
+          </ExplorerSheetSection>
+        )}
 
         {/* ── FODMAP ──
             Seulement si l'affichage FODMAP est activé (Profil > FODMAP).
