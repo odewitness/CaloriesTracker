@@ -1,9 +1,8 @@
 # Chantier « Index et charge glycémiques »
 
 Document d'étude préalable (science, données, calcul, fonctionnalités,
-architecture). Rien n'est encore implémenté. Décisions de cadrage prises le
-2026-12-21 (§10) ; à transformer en suivi d'avancement au démarrage du
-Palier 0. Même démarche que `docs/fodmap.md`, dont ce chantier reprend
+architecture). Décisions de cadrage prises le 2026-12-21 (§10). Suivi
+d'avancement : §9 (Palier 0 fait le 2026-12-21). Même démarche que `docs/fodmap.md`, dont ce chantier reprend
 l'architecture (table curatée + calcul à la lecture).
 Créé le 2026-12-21.
 
@@ -248,6 +247,31 @@ Même logique que `fodmapData.js` :
 Chaque valeur garde sa source. IG arrondi à l'unité, affiché sans fausse
 précision (« IG ≈ 50 »).
 
+### 4.5 Résultat du Palier 0 (2026-12-21)
+
+- Sources réellement utilisées : les deux tableaux supplémentaires
+  d'Atkinson et al. 2021. **T1** = études conformes à la norme ISO (à
+  privilégier, moyennes « mean of N » quand elles existent) ; **T2** = études
+  hors norme (moins de sujets, méthodes plus anciennes), utilisé seulement
+  quand T1 n'a rien. Échelle glucose = 100 dans les deux.
+- `src/lib/glycemicData.js` : **91 aliments** Ciqual (35 `measured`,
+  36 `similar`, 20 `estimated`).
+- Couverture sur les journaux des deux comptes (lignes Ciqual avec
+  glucides) : **80 %** des glucides ont un IG ; **9 %** sont dans des lignes
+  de moins de 10 g de glucides (CG forcément faible, §3.2) ; **12 %**
+  restent inconnus (110 lignes sur 1 891, surtout des plats composés).
+- Pas de mesure dans les tables 2021 pour : pizza, frites, gnocchi, glace
+  classique, mirabelle / reine-claude, gâteau au yaourt. Valeurs
+  `estimated`, à vérifier (tables 2002/2008 ou base de Sydney).
+- Volontairement absents : plats composés (chili, curry, paëlla, tajine,
+  kebab, tartes, gâteau basque…), et légumes / laitages très peu sucrés non
+  mesurés (couverts par la borne du §3.2).
+- Points d'attention relevés en remplissant la table : la baguette
+  industrielle a été mesurée à 95 (une étude ancienne, 3 sujets) contre 73
+  pour la moyenne des pains blancs ; la patate douce passe de 46 (bouillie)
+  à 86-88 (au four) ; la pomme de terre de 73 (bouillie) à 49 (cuite puis
+  refroidie). Ciqual ne précise pas toujours le mode de cuisson.
+
 ---
 
 ## 5. Fonctionnalités possibles
@@ -375,7 +399,7 @@ Pour ne pas surcharger l'écran :
 
 | Palier | Contenu | Migration BDD | Taille |
 |---|---|---|---|
-| **0 — Données** | Constituer `src/lib/glycemicData.js` pour les 60 à 100 aliments Ciqual les plus consommés qui apportent des glucides (§4.3), depuis les tables internationales 2021/2008 et glycemicindex.com, avec source et niveau de confiance. Portions de référence. | Non | M |
+| **0 — Données** | ✅ Fait le 2026-12-21 : `src/lib/glycemicData.js` (91 aliments, source et niveau de confiance pour chacun), d'après les tableaux supplémentaires 1 et 2 d'Atkinson et al. 2021. Couverture : §4.5. Les portions de référence (3ᵉ choix du §3.5) restent à définir par famille au Palier 1. | Non | M |
 | **1 — Fiche aliment** | `glycemic.js`, `GlycemicPanel` (ajout d'aliment, fiche d'une entrée, explorateur) : IG, CG à la quantité saisie, CG à la portion habituelle. Profil > Glycémie (interrupteur) | `settings.glycemie` | M |
 | **2 — Repas & journée** | CG par repas sous l'en-tête, pastille sur les entrées à CG élevée, carte « Charge glycémique » de la page du jour (clé dans `todaySections.js`), objectif de CG facultatif dans le Profil et jauge colorée sur la carte | Non (champ dans `settings.glycemie`) | M |
 | **3 — Recettes, perso, explorateur** | CG des recettes (par portion, ingrédients qui pèsent le plus), IG saisi à la main pour les aliments perso, mots-clés pour Open Food Facts, tri/filtre dans l'explorateur | `aliments_custom.ig` | M |
