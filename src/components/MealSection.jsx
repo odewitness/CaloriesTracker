@@ -3,6 +3,8 @@ import { Plus, ChevronDown, Share2, MoreVertical, BookOpen, BookmarkPlus, Calend
 import EditableFoodRow from './EditableFoodRow'
 import PlannedMealCard from './PlannedMealCard'
 import FodmapPill, { FODMAP_LEVEL_STYLE, FODMAP_NOTABLE } from './FodmapPill'
+import { GlPill } from './GlycemicPanel'
+import { formatGl } from '../lib/glycemic'
 
 // Libellés courts des familles FODMAP pour la ligne de résumé d'un repas.
 const FODMAP_SHORT = { oligo: 'fructanes et GOS', fructose: 'fructose', polyols: 'polyols', lactose: 'lactose' }
@@ -26,6 +28,28 @@ function FodmapMealLine({ fodmap }) {
         {text}
         {fodmap.stacked && (
           <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}> — chaque aliment reste sous le seuil, c’est leur cumul qui le dépasse</span>
+        )}
+      </span>
+    </div>
+  )
+}
+
+// Ligne « CG du repas » sous l'en-tête (chantier « Index et charge
+// glycémiques », Palier 2) : somme des CG des aliments. Pas de niveau
+// coloré : il n'existe pas de repère officiel par repas, seulement par
+// portion et par jour (carte de la page du jour).
+function GlycemicMealLine({ glycemic }) {
+  let text
+  if (glycemic.knownCarbs === 0 && glycemic.lowerBound) text = 'Charge glycémique inconnue'
+  else if (glycemic.knownCarbs === 0) text = 'Charge glycémique faible'
+  else text = `Charge glycémique ${glycemic.lowerBound ? 'd’au moins ' : ''}${formatGl(glycemic.gl)}`
+  return (
+    <div style={{ padding: '0 14px 10px', display: 'flex', alignItems: 'flex-start', gap: 7, fontSize: 11, lineHeight: 1.4 }}>
+      <span style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--blue)', flexShrink: 0, marginTop: 4 }} />
+      <span style={{ color: 'var(--text-muted)' }}>
+        {text}
+        {glycemic.lowerBound && glycemic.knownCarbs > 0 && (
+          <span> · {glycemic.unknownCount === 1 ? '1 aliment sans IG connu' : `${glycemic.unknownCount} aliments sans IG connu`}</span>
         )}
       </span>
     </div>
@@ -56,6 +80,20 @@ function EnabledToggle({ enabled, onToggle, label }) {
   )
 }
 
+// Pastilles à droite du nom d'un aliment : FODMAP modéré/élevé, CG élevée
+// (≥ 20 pour la portion).
+function entryBadges(id, fodmap, glycemic) {
+  const fod = fodmap && FODMAP_NOTABLE.has(fodmap.byId[id]?.overall)
+    ? <FodmapPill small level={fodmap.byId[id].overall} text={`FODMAP ${FODMAP_MEAL_LABEL[fodmap.byId[id].overall]}`} />
+    : null
+  const gl = glycemic?.byId[id]?.level === 'high'
+    ? <GlPill small level="high" text={`CG ${formatGl(glycemic.byId[id].gl)}`} />
+    : null
+  if (!fod && !gl) return null
+  if (!fod || !gl) return fod || gl
+  return <span style={{ display: 'inline-flex', gap: 4, flexShrink: 0 }}>{gl}{fod}</span>
+}
+
 // plannedItems — repas_planifies non mangés pour ce repas, affichés en
 // cartes distinctes au-dessus des aliments déjà mangés (mêmes actions que
 // dans le calendrier : marquer mangé, supprimer, supprimer la série).
@@ -70,7 +108,10 @@ function EnabledToggle({ enabled, onToggle, label }) {
 // fodmap — optionnel, résultat de evaluateMeal (src/lib/fodmap.js) pour ce
 // repas, fourni seulement si l'affichage FODMAP est activé : ligne de résumé
 // sous l'en-tête + pastille sur les aliments modérés ou élevés.
-export default function MealSection({ name, entries, target, plannedItems = [], onAdd, onDelete, onUpdate, onOpenDetail, onMarkPlannedEaten, onDeletePlanned, onDeleteSeries, onOpenPlannedSource, onShare, onAddFromTemplate, onCreateTemplate, onCopyFromDay, onToggleEnabled, fodmap = null }) {
+// glycemic — optionnel, résultat de sumGl (src/lib/glycemic.js) pour ce repas,
+// fourni seulement si l'affichage de la charge glycémique est activé : ligne
+// « Charge glycémique » sous l'en-tête + pastille sur les aliments à CG élevée.
+export default function MealSection({ name, entries, target, plannedItems = [], onAdd, onDelete, onUpdate, onOpenDetail, onMarkPlannedEaten, onDeletePlanned, onDeleteSeries, onOpenPlannedSource, onShare, onAddFromTemplate, onCreateTemplate, onCopyFromDay, onToggleEnabled, fodmap = null, glycemic = null }) {
   const enabled = target?.enabled !== false
   const toggleLabel = enabled ? `Désactiver ${name} ce jour` : `Réactiver ${name} ce jour`
   const storageKey = `meal-collapsed:${name}`
@@ -231,6 +272,7 @@ export default function MealSection({ name, entries, target, plannedItems = [], 
         </button>
       </div>
 
+      {glycemic && !glycemic.empty && entries.length > 0 && <GlycemicMealLine glycemic={glycemic} />}
       {fodmap?.overall && entries.length > 0 && <FodmapMealLine fodmap={fodmap} />}
 
       {/* Planifiés, pas encore mangés — au-dessus, distincts, toujours visibles */}
@@ -258,9 +300,7 @@ export default function MealSection({ name, entries, target, plannedItems = [], 
             onSave={patch => onUpdate(entry.id, patch)}
             onDelete={() => onDelete(entry.id)}
             onOpenDetail={() => onOpenDetail(entry)}
-            badge={fodmap && FODMAP_NOTABLE.has(fodmap.byId[entry.id]?.overall)
-              ? <FodmapPill small level={fodmap.byId[entry.id].overall} text={`FODMAP ${FODMAP_MEAL_LABEL[fodmap.byId[entry.id].overall]}`} />
-              : null}
+            badge={entryBadges(entry.id, fodmap, glycemic)}
             bare
           />
         </div>

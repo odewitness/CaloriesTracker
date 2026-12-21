@@ -2,7 +2,7 @@
 
 Document d'étude préalable (science, données, calcul, fonctionnalités,
 architecture). Décisions de cadrage prises le 2026-12-21 (§10). Suivi
-d'avancement : §9 (Paliers 0 et 1 faits le 2026-12-21). Même démarche que `docs/fodmap.md`, dont ce chantier reprend
+d'avancement : §9 (Paliers 0 à 2 faits le 2026-12-21). Même démarche que `docs/fodmap.md`, dont ce chantier reprend
 l'architecture (table curatée + calcul à la lecture).
 Créé le 2026-12-21.
 
@@ -402,7 +402,7 @@ Pour ne pas surcharger l'écran :
 |---|---|---|---|
 | **0 — Données** | ✅ Fait le 2026-12-21 : `src/lib/glycemicData.js` (91 aliments, source et niveau de confiance pour chacun), d'après les tableaux supplémentaires 1 et 2 d'Atkinson et al. 2021. Couverture : §4.5. Les portions de référence (3ᵉ choix du §3.5) restent à définir par famille au Palier 1. | Non | M |
 | **1 — Fiche aliment** | ✅ Testé et mergé sur main le 2026-12-21 : `src/lib/glycemic.js` (calcul, borne du §3.2, portion habituelle), `src/components/GlycemicPanel.jsx` (bloc « Charge glycémique » dans l'ajout d'aliment, la fiche d'une entrée du journal et la fiche de l'explorateur ; CG en grand, IG en second, CG à la portion habituelle ; masqué pour les recettes et les aliments à moins de 1 g de glucides /100 g ; couleurs neutres bleu / violet / ambre), Profil > Glycémie (`GlycemicSection.jsx`). Colonne `settings.glycemie` : `supabase/sql/glycemie_settings_setup.sql`, ✅ créée en production le 2026-12-21 et vérifiée (6 lignes `settings`, toutes à `{"enabled": false, "objectif_cg": null}`). Portion habituelle : médiane des 30 dernières saisies (au moins 3), sinon première portion déclarée, sinon 100 g — pas de portion de référence par famille (les familles Ciqual sont trop larges) | `settings.glycemie` | M |
-| **2 — Repas & journée** | CG par repas sous l'en-tête, pastille sur les entrées à CG élevée, carte « Charge glycémique » de la page du jour (clé dans `todaySections.js`), objectif de CG facultatif dans le Profil et jauge colorée sur la carte | Non (champ dans `settings.glycemie`) | M |
+| **2 — Repas & journée** | ✅ Testé et mergé sur main le 2026-12-21 : `evaluateEntryGl` / `sumGl` / `evaluateDayGl` dans `glycemic.js` (calcul local depuis les lignes du journal, sans requête) ; ligne « Charge glycémique » sous l'en-tête de chaque repas (texte neutre, sans niveau : pas de repère officiel par repas ; « d'au moins X » si des aliments de plus de 10 g de glucides n'ont pas d'IG) ; pastille « CG X » (ambre) sur les aliments à CG ≥ 20, à côté de celle des FODMAP ; carte « Charge glycémique » de la page du jour (`GlycemicDayCard.jsx`, clé `glycemie` dans `todaySections.js`, placée avant `fodmap`) : total, niveau du jour (80 / 120) seulement si le total est complet, repas par repas avec les 2 aliments qui pèsent le plus, aliments non comptés ; objectif facultatif dans Profil > Glycémie (champ vide par défaut, enregistré à la sortie du champ) et jauge bleu → orange (≥ 90 %) → rouge (> 100 %). Recettes comptées comme « sans IG connu » jusqu'au Palier 3 | Non (champ dans `settings.glycemie`) | M |
 | **3 — Recettes, perso, explorateur** | CG des recettes (par portion, ingrédients qui pèsent le plus), IG saisi à la main pour les aliments perso, mots-clés pour Open Food Facts, tri/filtre dans l'explorateur | `aliments_custom.ig` | M |
 | **4 — Extensions** | CG moyenne dans l'Historique, alternatives à IG plus bas, éventuel lien avec le sport | Non | S–M |
 

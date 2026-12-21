@@ -20,6 +20,8 @@ import StoolSection from '../components/StoolSection'
 import SleepSection from '../components/SleepSection'
 import SleepEntrySheet from '../components/SleepEntrySheet'
 import FodmapDayCard from '../components/FodmapDayCard'
+import GlycemicDayCard from '../components/GlycemicDayCard'
+import { evaluateDayGl } from '../lib/glycemic'
 import StoolEntrySheet from '../components/StoolEntrySheet'
 import StepsSheet from '../components/StepsSheet'
 import SportEnergySheet from '../components/SportEnergySheet'
@@ -305,6 +307,14 @@ function DaySlot({ date, onOpenModal, onOpenDetail, onOpenSource, onNavigate, fo
   // seulement si l'utilisatrice a activé l'affichage (Profil > FODMAP).
   const fodmapEnabled = !!settings.fodmap?.enabled
   const { meals: fodmapMeals } = useDayFodmap(entries, MEALS, fodmapEnabled)
+  // Charge glycémique par repas et du jour (chantier « Index et charge
+  // glycémiques », Palier 2) — calcul local, sans requête (l'IG vient de la
+  // table glycemicData.js, les glucides des lignes du journal).
+  const glycemicEnabled = !!settings.glycemie?.enabled
+  const glycemic = useMemo(
+    () => (glycemicEnabled ? evaluateDayGl(entries, MEALS) : null),
+    [glycemicEnabled, entries],
+  )
 
   // Énergie d'activité du jour, DÉDOUBLONNÉE (Palier 10) : pas + séances, en
   // écartant les séances marquées « déjà dans mes pas » quand un total de pas
@@ -643,6 +653,7 @@ function DaySlot({ date, onOpenModal, onOpenDetail, onOpenSource, onNavigate, fo
             onCreateTemplate={setTemplateCreateMeal}
             onCopyFromDay={setCopyFromDayMeal}
             fodmap={fodmapMeals?.[m] ?? null}
+            glycemic={glycemic?.meals[m] ?? null}
           />
         ))}
       </div>
@@ -699,6 +710,9 @@ function DaySlot({ date, onOpenModal, onOpenDetail, onOpenSource, onNavigate, fo
         onSetQualite={handleSetSleepQualite}
         onOpenSheet={(prefill) => setSleepSheet({ prefill: prefill || null })}
       />
+    ) : null,
+    glycemie: glycemicEnabled ? (
+      <GlycemicDayCard glycemic={glycemic} mealOrder={MEALS} objectif={settings.glycemie?.objectif_cg ?? null} />
     ) : null,
     fodmap: fodmapEnabled ? (
       <FodmapDayCard meals={fodmapMeals} mealOrder={MEALS} />

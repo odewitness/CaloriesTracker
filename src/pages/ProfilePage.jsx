@@ -354,7 +354,9 @@ export default function ProfilePage() {
   const cycleSummary = settings.cycle?.enabled ? 'Activé' : 'À activer'
   const sportSummary = settings.sport?.enabled ? 'Activé' : 'À activer'
   const fodmapSummary = settings.fodmap?.enabled ? 'Affichés' : 'Masqués'
-  const glycemicSummary = settings.glycemie?.enabled ? 'Affichée' : 'Masquée'
+  const glycemicSummary = !settings.glycemie?.enabled
+    ? 'Masquée'
+    : settings.glycemie?.objectif_cg ? `Objectif ${settings.glycemie.objectif_cg}` : 'Affichée'
   const sleepObj = Number(settings.sommeil?.objectif_min) || 480
   const sleepSummary = settings.sommeil?.card_visible === false
     ? 'Masqué'
