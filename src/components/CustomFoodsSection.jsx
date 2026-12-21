@@ -20,6 +20,7 @@ import ComplementReminderEditor from './ComplementReminderEditor'
 import { usePushSubscription } from '../hooks/usePushSubscription'
 import { useSettings } from '../hooks/useSettings'
 import { forgetCustomFodmap } from '../hooks/useFodmapProfile'
+import { forgetCustomGi } from '../hooks/useGlycemic'
 import { FODMAP_GROUPS } from '../lib/fodmap'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -65,6 +66,11 @@ const DOSE_TYPES = [
 // Évite le bruit en virgule flottante (ex: 0.1 * 200 = 20.000000000000004)
 // après application du facteur de conversion dose ↔ 100g.
 const round = (n) => Math.round(n * 1e6) / 1e6
+// IG saisi : entier de 1 à 110, sinon null (non saisi).
+const parseGi = (t) => {
+  const n = Math.round(Number(String(t ?? '').replace(',', '.')))
+  return String(t ?? '').trim() !== '' && Number.isFinite(n) && n >= 1 && n <= 110 ? n : null
+}
 
 const EMPTY_FORM = {
   nom: '', marque: '', categorie: 'Personnalisé',
@@ -97,6 +103,41 @@ function MacroField({ label, id, value, onChange, unit = 'g', required = false, 
         }}>
           {unit}
         </span>
+      </div>
+    </div>
+  )
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GlycemicIndexField — IG d'un aliment perso (aliments_custom.ig, chantier
+// « Index et charge glycémiques », Palier 3). Vide = non saisi : l'app
+// l'estime d'après le nom quand elle peut. Affiché seulement si l'affichage
+// de la charge glycémique est activé dans le Profil.
+// ─────────────────────────────────────────────────────────────────────────────
+function GlycemicIndexField({ value, onChange }) {
+  return (
+    <div className="card" style={{ marginBottom: 12, padding: '13px 16px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div style={{ flex: 1 }}>
+          <div style={{ fontWeight: 600, fontSize: 14 }}>Index glycémique</div>
+          <div style={{ fontSize: 11, color: 'var(--text-hint)', lineHeight: 1.4 }}>
+            facultatif · de 1 à 110 (glucose = 100)
+          </div>
+        </div>
+        <input
+          type="number"
+          inputMode="numeric"
+          value={value}
+          placeholder="—"
+          onChange={e => onChange(e.target.value)}
+          aria-label="Index glycémique"
+          style={{ width: 72, textAlign: 'center', border: '1px solid var(--border)', borderRadius: 8, padding: '7px 6px', fontSize: 15, fontWeight: 700, fontFamily: 'var(--font)', background: 'var(--gray-bg)', outline: 'none' }}
+        />
+      </div>
+      <div style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.5, marginTop: 8 }}>
+        Rarement écrit sur l’emballage. Si tu le connais (table de l’Université de Sydney, fiche
+        du fabricant), note-le ici : il sert à calculer la charge glycémique. Laissé vide, l’app
+        l’estime d’après le nom quand elle peut.
       </div>
     </div>
   )
@@ -341,6 +382,7 @@ const CustomFoodsSection = forwardRef(function CustomFoodsSection({ active, onFo
   const { user } = useAuth()
   const { settings } = useSettings()
   const fodmapOn = !!settings.fodmap?.enabled
+  const glycemicOn = !!settings.glycemie?.enabled
 
   const [view,      setView]      = useState('list') // list | form
   const [aliments,  setAliments]  = useState([])
@@ -351,6 +393,7 @@ const CustomFoodsSection = forwardRef(function CustomFoodsSection({ active, onFo
   const [portions,  setPortions]  = useState([{ label: '', g: '' }])
   const [reminder,  setReminder]  = useState(null) // aliments_custom.rappel (compléments)
   const [fodmapOverride, setFodmapOverride] = useState({}) // aliments_custom.fodmap
+  const [giText,    setGiText]    = useState('') // aliments_custom.ig
   const [saving,    setSaving]    = useState(false)
 
   const { permission: pushPermission } = usePushSubscription()
@@ -495,7 +538,7 @@ const CustomFoodsSection = forwardRef(function CustomFoodsSection({ active, onFo
   const resetForm = () => {
     setForm(EMPTY_FORM); setExtra({}); setPortions([{ label: '', g: '' }]); setEditingId(null)
     setDoseType(DOSE_TYPES[0].key); setDoseLabel(''); setComplementPortions([]); setReminder(null)
-    setFodmapOverride({})
+    setFodmapOverride({}); setGiText('')
   }
   const startNew  = () => { resetForm(); setView('form') }
 
@@ -524,6 +567,7 @@ const CustomFoodsSection = forwardRef(function CustomFoodsSection({ active, onFo
     }
     setReminder(isComp ? (aliment.rappel || null) : null)
     setFodmapOverride(aliment.fodmap && typeof aliment.fodmap === 'object' ? aliment.fodmap : {})
+    setGiText(aliment.ig != null ? String(aliment.ig) : '')
 
     const scale = v => v == null ? '' : String(round(v * factor))
     setForm({
@@ -592,6 +636,8 @@ const CustomFoodsSection = forwardRef(function CustomFoodsSection({ active, onFo
       // Écrit seulement quand la section est visible : sinon on ne touche pas
       // au réglage existant (et la sauvegarde reste possible sans la colonne).
       ...(fodmapOn && !isComplement ? { fodmap: Object.keys(fodmapOverride).length ? fodmapOverride : null } : {}),
+      // Même règle pour l'IG (colonne ajoutée au Palier 3 du chantier glycémie).
+      ...(glycemicOn && !isComplement ? { ig: parseGi(giText) } : {}),
     }
     if (payload.marque) await ensureMarque(payload.marque)
     const { error } = editingId
@@ -600,6 +646,7 @@ const CustomFoodsSection = forwardRef(function CustomFoodsSection({ active, onFo
     setSaving(false)
     if (!error) {
       forgetCustomFodmap(editingId)
+      forgetCustomGi(editingId)
       toast(editingId ? '✓ Aliment modifié !' : '✓ Aliment sauvegardé !'); resetForm(); setView('list'); load()
     }
     else toast('Erreur lors de la sauvegarde')
@@ -739,6 +786,10 @@ const CustomFoodsSection = forwardRef(function CustomFoodsSection({ active, onFo
             setExtraField={setExtraField}
           />
         ))}
+
+        {glycemicOn && !isComplement && (
+          <GlycemicIndexField value={giText} onChange={setGiText} />
+        )}
 
         {fodmapOn && !isComplement && (
           <FodmapOverrideSection value={fodmapOverride} onChange={setFodmapOverride} />

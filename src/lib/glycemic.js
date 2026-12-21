@@ -6,7 +6,7 @@
 //   CG = IG × glucides disponibles de la portion (g) ÷ 100
 //
 // Les glucides Ciqual sont déjà « disponibles » (hors fibres). L'IG vient de
-// glycemicData.js (aliments Ciqual uniquement pour l'instant). Sans IG, on
+// glycemicData.js, de la fiche des aliments perso ou du nom (lookupGi). Sans IG, on
 // s'appuie sur la borne CG ≤ glucides (l'IG ne dépasse pratiquement pas
 // 100) : moins de 10 g de glucides dans la portion → CG forcément faible ;
 // au-delà, « inconnue », jamais « faible ».
@@ -57,6 +57,8 @@ export const CONFIDENCE_LABEL = {
   measured: 'mesuré',
   similar: 'mesuré sur un aliment proche',
   estimated: 'estimé, à vérifier',
+  user: 'indiqué dans ta fiche',
+  name: 'estimé d’après le nom',
 }
 
 export function sourceLabel(key) {
@@ -65,27 +67,117 @@ export function sourceLabel(key) {
 
 const num = (x) => (x == null || x === '' || Number.isNaN(Number(x)) ? null : Number(x))
 
+// ── IG d'un aliment : table, fiche perso, nom ───────────────────────────────
+// Par priorité (Palier 3, docs/index-glycemique.md §6) :
+//   1. aliment Ciqual présent dans glycemicData.js ;
+//   2. aliment perso : IG saisi dans sa fiche (aliments_custom.ig) ;
+//   3. produit scanné ou aliment perso sans IG : mots-clés du nom (estimation
+//      grossière, signalée comme telle) ;
+//   4. sinon inconnu. Les aliments Ciqual absents de la table restent
+//      inconnus : leur nom Ciqual est trop précis pour qu'un mot-clé soit sûr.
+const normalize = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+
+// Mots-clés → IG, testés dans l'ordre (le premier qui correspond gagne).
+// Valeurs reprises de glycemicData.js / tables 2021 pour la famille la plus
+// proche. `unless` écarte les faux amis.
+export const GI_KEYWORDS = [
+  { re: /galette.*riz|riz souffle|galette.*souffle/, gi: 82, label: 'galette de riz soufflé' },
+  { re: /corn ?flakes|petales de mais/, gi: 80, label: 'pétales de maïs' },
+  { re: /pain de mie|pain burger|bun\b/, gi: 70, label: 'pain de mie' },
+  { re: /baguette|pain blanc|pain de campagne|pain au levain/, gi: 73, label: 'pain blanc' },
+  { re: /pain.*seigle|seigle/, gi: 60, label: 'pain de seigle' },
+  { re: /pain.*(cereales|graines)|pain complet/, gi: 56, label: 'pain aux céréales' },
+  { re: /flocons d.avoine|porridge/, gi: 58, label: 'flocons d’avoine' },
+  { re: /muesli|granola/, gi: 55, label: 'muesli' },
+  { re: /basmati/, gi: 60, label: 'riz basmati' },
+  { re: /riz au lait/, gi: 75, label: 'riz au lait' },
+  { re: /\briz\b/, unless: /lait de riz|boisson.*riz|farine de riz/, gi: 70, label: 'riz' },
+  { re: /\bpates?\b|spaghetti|penne|fusilli|tagliatelle|macaroni|coquillettes|linguine|farfalle/, unless: /pates? (a tartiner|feuilletee|brisee|sablee|a pizza|de fruits?|d.amande)/, gi: 50, label: 'pâtes' },
+  { re: /gnocchi/, gi: 68, label: 'gnocchi' },
+  { re: /quinoa/, gi: 53, label: 'quinoa' },
+  { re: /couscous|semoule/, gi: 65, label: 'couscous' },
+  { re: /lentille/, gi: 30, label: 'lentilles' },
+  { re: /pois chiche|houmous|hummus/, gi: 36, label: 'pois chiches' },
+  { re: /haricot|flageolet/, unless: /haricots? verts?/, gi: 35, label: 'haricots secs' },
+  { re: /patate douce/, gi: 46, label: 'patate douce (bouillie)' },
+  { re: /frites/, gi: 70, label: 'frites' },
+  { re: /pizza/, gi: 60, label: 'pizza' },
+  { re: /banane/, gi: 51, label: 'banane' },
+  { re: /compote/, gi: 42, label: 'compote' },
+  { re: /\bpommes?\b/, unless: /pommes? de terre/, gi: 44, label: 'pomme' },
+  { re: /datte/, gi: 54, label: 'dattes' },
+  { re: /confiture|marmelade/, gi: 55, label: 'confiture' },
+  { re: /\bmiel\b/, gi: 60, label: 'miel' },
+  { re: /bonbon|gelifie|guimauve/, gi: 78, label: 'bonbons gélifiés' },
+  { re: /chocolat noir/, gi: 29, label: 'chocolat noir' },
+  { re: /chocolat au lait|barre chocolatee/, gi: 45, label: 'chocolat au lait' },
+  { re: /yaourt|yogourt|skyr|fromage blanc|petit suisse|faisselle/, gi: 33, label: 'yaourt' },
+  { re: /boisson.*soja|lait de soja/, gi: 37, label: 'boisson au soja' },
+  { re: /\blait\b/, unless: /lait de (coco|riz|soja|amande|avoine)|boisson|chocolat au lait|au lait/, gi: 30, label: 'lait' },
+  { re: /glace|creme glacee/, gi: 50, label: 'glace' },
+  { re: /croissant|viennoiserie|brioche/, gi: 60, label: 'viennoiserie' },
+]
+
+export function guessGiFromName(name) {
+  const n = normalize(name)
+  if (!n) return null
+  for (const k of GI_KEYWORDS) {
+    if (k.re.test(n) && !(k.unless && k.unless.test(n))) return k
+  }
+  return null
+}
+
+
+// IG d'un aliment décrit par sa source, sa référence et son nom.
+// `customGi` : IG saisi dans la fiche perso (null/undefined = non saisi).
+// Renvoie { gi, confidence, source?, note? } ou null (inconnu).
+export function lookupGi({ source, refId, name, customGi }) {
+  const src = source || 'ciqual'
+  if (src === 'ciqual') {
+    const c = refId != null ? getCuratedGi(refId) : null
+    return c ? { gi: c.gi, confidence: c.confidence, source: c.source, note: c.note } : null
+  }
+  if (src === 'recette') return null
+  const user = num(customGi)
+  if (src === 'custom' && user != null && user > 0) return { gi: Math.round(user), confidence: 'user' }
+  const k = guessGiFromName(name)
+  return k ? { gi: k.gi, confidence: 'name', note: `Estimé d’après le nom (${k.label}).` } : null
+}
+
 // ── Profil d'un aliment (pour 100 g) ────────────────────────────────────────
 // `food` : objet aliment /100 g (format FoodPicker / explorateur / entryToFood).
-// Renvoie null si l'aliment n'est pas évaluable (recette, pas de glucides
-// connus), sinon :
-//   { carbsPer100, gi, confidence, source, note, applicable }
+// `customGi` : IG relu dans aliments_custom quand l'objet ne le porte pas
+// (aliment perso reconstruit depuis le journal).
+// Renvoie null si l'aliment n'est pas évaluable (recette, glucides inconnus),
+// sinon { carbsPer100, gi, confidence, source, note, applicable }.
 // `gi` null = inconnu. `applicable` false = trop peu de glucides pour qu'un
 // IG ait un sens (affiché « non pertinent »).
-export function buildGiProfile(food) {
+export function buildGiProfile(food, customGi = undefined) {
   if (!food || food._source === 'recette') return null
   const carbsPer100 = num(food.glucides)
   if (carbsPer100 == null) return null
-  const isCiqual = (food._source || 'ciqual') === 'ciqual' && food.alim_code != null
-  const curated = isCiqual ? getCuratedGi(food.alim_code) : null
+  const found = lookupGi({
+    source: food._source,
+    refId: food.alim_code ?? food.id,
+    name: food.alim_nom || food.nom || food.food_name,
+    customGi: customGi !== undefined ? customGi : food.ig,
+  })
   return {
     carbsPer100,
-    gi: curated ? curated.gi : null,
-    confidence: curated?.confidence || null,
-    source: curated?.source || null,
-    note: curated?.note || null,
+    gi: found ? found.gi : null,
+    confidence: found?.confidence || null,
+    source: found?.source || null,
+    note: found?.note || null,
     applicable: carbsPer100 >= GI_MIN_CARBS_PER_100G,
   }
+}
+
+// Profils mémorisés par objet aliment (explorateur : des milliers de lignes).
+const profileMemo = new WeakMap()
+export function memoGiProfile(food) {
+  if (!food || typeof food !== 'object') return null
+  if (!profileMemo.has(food)) profileMemo.set(food, buildGiProfile(food))
+  return profileMemo.get(food)
 }
 
 // ── À une quantité donnée ───────────────────────────────────────────────────
@@ -145,7 +237,8 @@ export function formatGl(gl) {
 // CG d'un repas / d'une journée = somme des CG des lignes. Les lignes sans IG
 // connu ne sont pas additionnées : `unknownCarbs` (lignes de plus de 10 g de
 // glucides, CG inconnue) et `boundedCarbs` (lignes de 10 g ou moins, CG
-// faible mais non chiffrée) les décrivent. Les recettes viendront au Palier 3.
+// faible mais non chiffrée) les décrivent. Recettes : par leurs ingrédients
+// (Palier 3), sinon comptées comme une ligne sans IG.
 
 // Repères journaliers (Université de Sydney) : < 80 faible, 80–120 modérée,
 // > 120 élevée.
@@ -160,36 +253,100 @@ export function glDayLevel(gl) {
   return 'high'
 }
 
-// Évaluation d'une ligne de journal. null si la ligne n'a pas de glucides.
-export function evaluateEntryGl(entry) {
+// Contexte de calcul des lignes de journal (chargé par useGlycemic) :
+//   customGi : Map id d'aliment perso → IG saisi (ou null) ;
+//   recipes  : Map id de recette → { recette, ingredients } (voir
+//              recipeGlRows), pour compter une recette par ses ingrédients.
+const EMPTY_CTX = { customGi: new Map(), recipes: new Map() }
+
+// Lignes d'ingrédients d'une portion de `portionG` grammes de recette, au
+// format d'une ligne de journal (glucides mis à l'échelle). Même règle
+// d'échelle que les FODMAP : poids cuit, sinon cru, sinon somme des
+// ingrédients.
+export function recipeGlRows(data, portionG) {
+  if (!data) return []
+  const ings = (data.ingredients || []).filter(i => Number(i.qty_g) > 0)
+  const sumRaw = ings.reduce((s, i) => s + Number(i.qty_g), 0)
+  const poidsRef = Number(data.recette?.poids_cuit_g) || Number(data.recette?.poids_cru_g) || sumRaw
+  if (!sumRaw || !poidsRef) return []
+  const factor = (Number(portionG) || 0) / poidsRef
+  return ings.map(i => ({
+    id: i.id,
+    food_name: i.food_name,
+    food_source: i.food_source,
+    food_ref_id: i.food_ref_id,
+    qty_g: Number(i.qty_g) * factor,
+    glucides: (num(i.glucides) || 0) * factor,
+  }))
+}
+
+// Poids d'une portion de recette (poids de référence ÷ nombre de portions).
+export function recipePortionG(data) {
+  if (!data) return null
+  const ings = (data.ingredients || []).filter(i => Number(i.qty_g) > 0)
+  const sumRaw = ings.reduce((s, i) => s + Number(i.qty_g), 0)
+  const poidsRef = Number(data.recette?.poids_cuit_g) || Number(data.recette?.poids_cru_g) || sumRaw
+  const n = Number(data.recette?.portions) || 0
+  return poidsRef > 0 && n > 0 ? poidsRef / n : null
+}
+
+// Évaluation d'une ligne de journal (ou d'ingrédient). null si la ligne n'a
+// pas de glucides. Une recette est évaluée par ses ingrédients quand ils sont
+// chargés dans `ctx.recipes` (champ `parts` : la somme de ses ingrédients).
+export function evaluateEntryGl(entry, ctx = EMPTY_CTX) {
   const carbs = num(entry?.glucides)
   const qty = num(entry?.qty_g)
   if (!(carbs > 0) || !(qty > 0)) return null
-  const gi = entry.food_source === 'ciqual' && entry.food_ref_id != null
-    ? getCuratedGi(entry.food_ref_id)?.gi ?? null
-    : null
-  if (gi != null) {
-    const gl = (gi * carbs) / 100
-    return { carbs, gi, gl, level: glLevel(gl), bounded: false }
+  if (entry.food_source === 'recette') {
+    const data = entry.food_ref_id != null ? ctx.recipes?.get(String(entry.food_ref_id)) : null
+    if (data) {
+      const parts = sumGl(recipeGlRows(data, qty), ctx)
+      if (parts.knownCarbs > 0 || parts.boundedCarbs > 0) {
+        return {
+          carbs, gi: null, gl: parts.knownCarbs > 0 ? parts.gl : null,
+          level: parts.lowerBound ? 'unknown' : glLevel(parts.gl),
+          bounded: false, parts,
+        }
+      }
+    }
+  }
+  const found = lookupGi({
+    source: entry.food_source,
+    refId: entry.food_ref_id,
+    name: entry.food_name,
+    customGi: entry.food_source === 'custom' && entry.food_ref_id != null
+      ? ctx.customGi?.get(String(entry.food_ref_id)) : undefined,
+  })
+  if (found) {
+    const gl = (found.gi * carbs) / 100
+    return { carbs, gi: found.gi, confidence: found.confidence, gl, level: glLevel(gl), bounded: false }
   }
   if (carbs <= GL_LOW_MAX) return { carbs, gi: null, gl: null, level: 'low', bounded: true }
   return { carbs, gi: null, gl: null, level: 'unknown', bounded: false }
 }
 
-// Somme d'une liste de lignes. `gl` = somme des CG connues ; `complete` =
-// toutes les lignes ont un IG ; `lowerBound` = des lignes de plus de 10 g de
-// glucides n'ont pas d'IG (le total réel est plus haut).
-export function sumGl(entries) {
+// Somme d'une liste de lignes. `gl` = somme des CG connues ; `lowerBound` =
+// des lignes (ou des ingrédients de recettes) de plus de 10 g de glucides
+// n'ont pas d'IG, le total réel est plus haut ; `complete` = tout est chiffré.
+// Une recette compte pour la partie connue de ses ingrédients.
+export function sumGl(entries, ctx = EMPTY_CTX) {
   const out = {
     gl: 0, carbs: 0, knownCarbs: 0, unknownCarbs: 0, boundedCarbs: 0,
     unknownCount: 0, boundedCount: 0, byId: {}, top: [],
   }
   for (const e of entries || []) {
-    const ev = evaluateEntryGl(e)
+    const ev = evaluateEntryGl(e, ctx)
     if (!ev) continue
     out.byId[e.id] = ev
     out.carbs += ev.carbs
-    if (ev.gl != null) {
+    if (ev.parts) {
+      out.gl += ev.parts.gl
+      out.knownCarbs += ev.parts.knownCarbs
+      out.boundedCarbs += ev.parts.boundedCarbs
+      out.unknownCarbs += ev.parts.unknownCarbs
+      if (ev.parts.unknownCount > 0) out.unknownCount += 1
+      if (ev.parts.knownCarbs > 0) out.top.push({ id: e.id, name: e.food_name, gl: ev.parts.gl })
+    } else if (ev.gl != null) {
       out.gl += ev.gl
       out.knownCarbs += ev.carbs
       out.top.push({ id: e.id, name: e.food_name, gl: ev.gl })
@@ -210,10 +367,10 @@ export function sumGl(entries) {
 
 // Repas par repas + total du jour. `mealOrder` : repas à compter (les
 // compléments n'en font pas partie).
-export function evaluateDayGl(entries, mealOrder) {
+export function evaluateDayGl(entries, mealOrder, ctx = EMPTY_CTX) {
   const meals = {}
-  for (const m of mealOrder) meals[m] = sumGl((entries || []).filter(e => e.meal === m))
-  const day = sumGl((entries || []).filter(e => mealOrder.includes(e.meal)))
+  for (const m of mealOrder) meals[m] = sumGl((entries || []).filter(e => e.meal === m), ctx)
+  const day = sumGl((entries || []).filter(e => mealOrder.includes(e.meal)), ctx)
   return { meals, day }
 }
 
@@ -233,4 +390,13 @@ export function gaugeLevel(gl, objectif) {
 export function parseObjective(raw) {
   const n = Math.round(Number(String(raw ?? '').replace(',', '.')))
   return Number.isFinite(n) && n > 0 && n < 1000 ? n : null
+}
+
+// Filtre de l'explorateur « Charge glycémique faible » : CG faible (≤ 10) à
+// la portion donnée, y compris quand l'IG est inconnu mais que la portion
+// apporte 10 g de glucides ou moins. Les aliments sans glucides passent.
+export function passesLowGlFilter(food, portionG) {
+  const p = memoGiProfile(food)
+  if (!p) return false
+  return evaluateGl(p, portionG).level === 'low'
 }

@@ -8,6 +8,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-21',
+    title: 'La charge glycémique de tes recettes et de tes aliments perso',
+    description: "Tes recettes ont maintenant leur charge glycémique, calculée à partir de leurs ingrédients, et elles comptent dans tes repas et ta journée. Dans la fiche d'un aliment perso, tu peux noter son index glycémique si tu le connais ; pour les produits scannés, l'app l'estime d'après le nom (pâtes, riz, pain…). Et dans l'explorateur, un nouveau filtre montre les aliments à charge glycémique faible pour leur portion.",
+  },
+  {
+    date: '2026-12-21',
     title: 'La charge glycémique de tes repas et de ta journée',
     description: "Si tu as activé la charge glycémique (Profil > Glycémie), chaque repas affiche maintenant la sienne, les aliments à charge élevée portent une petite pastille, et une carte « Charge glycémique » résume ta journée sur la page du jour (tu peux la déplacer depuis Profil > Page du jour). Tu peux aussi te fixer un objectif par jour : la carte montre alors une jauge qui passe à l'orange quand tu t'en approches.",
   },

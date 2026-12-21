@@ -22,6 +22,7 @@ import SleepEntrySheet from '../components/SleepEntrySheet'
 import FodmapDayCard from '../components/FodmapDayCard'
 import GlycemicDayCard from '../components/GlycemicDayCard'
 import { evaluateDayGl } from '../lib/glycemic'
+import { useGlycemicContext } from '../hooks/useGlycemic'
 import StoolEntrySheet from '../components/StoolEntrySheet'
 import StepsSheet from '../components/StepsSheet'
 import SportEnergySheet from '../components/SportEnergySheet'
@@ -308,12 +309,13 @@ function DaySlot({ date, onOpenModal, onOpenDetail, onOpenSource, onNavigate, fo
   const fodmapEnabled = !!settings.fodmap?.enabled
   const { meals: fodmapMeals } = useDayFodmap(entries, MEALS, fodmapEnabled)
   // Charge glycémique par repas et du jour (chantier « Index et charge
-  // glycémiques », Palier 2) — calcul local, sans requête (l'IG vient de la
-  // table glycemicData.js, les glucides des lignes du journal).
+  // glycémiques », Paliers 2 et 3) : IG de glycemicData.js, des fiches perso
+  // ou du nom ; recettes comptées par leurs ingrédients (useGlycemicContext).
   const glycemicEnabled = !!settings.glycemie?.enabled
+  const { ctx: glycemicCtx } = useGlycemicContext(entries, glycemicEnabled)
   const glycemic = useMemo(
-    () => (glycemicEnabled ? evaluateDayGl(entries, MEALS) : null),
-    [glycemicEnabled, entries],
+    () => (glycemicEnabled ? evaluateDayGl(entries, MEALS, glycemicCtx) : null),
+    [glycemicEnabled, entries, glycemicCtx],
   )
 
   // Énergie d'activité du jour, DÉDOUBLONNÉE (Palier 10) : pas + séances, en
