@@ -8,6 +8,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-21',
+    title: 'Ta charge glycémique dans l’Historique',
+    description: "Si tu as activé la charge glycémique, l'Historique te montre maintenant ta moyenne par jour sur la semaine, le mois ou l'année (onglet Nutrition), combien de jours sont restés sous les repères, et les aliments qui pèsent le plus. Chaque jour de l'onglet Résumé affiche aussi sa charge glycémique.",
+  },
+  {
+    date: '2026-12-21',
     title: 'La charge glycémique de tes recettes et de tes aliments perso',
     description: "Tes recettes ont maintenant leur charge glycémique, calculée à partir de leurs ingrédients, et elles comptent dans tes repas et ta journée. Dans la fiche d'un aliment perso, tu peux noter son index glycémique si tu le connais ; pour les produits scannés, l'app l'estime d'après le nom (pâtes, riz, pain…). Et dans l'explorateur, un nouveau filtre montre les aliments à charge glycémique faible pour leur portion.",
   },

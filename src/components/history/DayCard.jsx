@@ -1,12 +1,15 @@
 import React from 'react'
 import { EyeOff, ChevronRight } from 'lucide-react'
 import { dayStatus, STATUS_COLOR } from '../../lib/history'
+import { formatGl } from '../../lib/glycemic'
 
 // Carte d'un jour dans le détail des onglets Semaine / Mois. `id` permet au
 // graphique de tendance de scroller jusqu'ici ; `highlight` déclenche un halo
 // bref après le clic sur la barre correspondante. `onOpenDay(dateStr)` : la
 // carte devient cliquable et ouvre cette journée dans la page du jour.
-export default function DayCard({ dateStr, entries, goalKcal, excluded, highlight, onOpenDay }) {
+// `glycemic` : optionnel, evaluateDayGl(...).day quand l'affichage de la charge
+// glycémique est activé (ajoute « CG X » sous les macros).
+export default function DayCard({ dateStr, entries, goalKcal, excluded, highlight, onOpenDay, glycemic = null }) {
   const kcal = entries.reduce((s, e) => s + (e.energie_kcal || 0), 0)
   const prot = entries.reduce((s, e) => s + (e.proteines || 0), 0)
   const gluc = entries.reduce((s, e) => s + (e.glucides || 0), 0)
@@ -51,6 +54,9 @@ export default function DayCard({ dateStr, entries, goalKcal, excluded, highligh
             <span className="c-prot">P {Math.round(prot)}g</span>&nbsp;
             <span className="c-gluc">G {Math.round(gluc)}g</span>&nbsp;
             <span className="c-lip">L {Math.round(lip)}g</span>
+            {glycemic && !glycemic.empty && glycemic.knownCarbs > 0 && (
+              <span style={{ color: 'var(--text-hint)' }}>&nbsp;· CG {glycemic.lowerBound ? '≥ ' : ''}{formatGl(glycemic.gl)}</span>
+            )}
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>

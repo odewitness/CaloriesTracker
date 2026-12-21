@@ -13,6 +13,9 @@ import { useSleepRange } from '../hooks/useSleep'
 import { useSleepInsights } from '../hooks/useSleepInsights'
 import { useFirstEntryDate } from '../hooks/useFirstEntryDate'
 import { usePeriodFodmap } from '../hooks/useFodmapProfile'
+import { useGlycemicContext } from '../hooks/useGlycemic'
+import { evaluateDayGl } from '../lib/glycemic'
+import GlycemicHistorySection, { summarizePeriodGl } from '../components/history/GlycemicHistorySection'
 import { STOOL_TRACKER_USER_ID } from '../lib/featureFlags'
 import { dayActivityKcal } from '../lib/sport'
 import { phaseForDate } from '../lib/cycle'
@@ -514,6 +517,26 @@ export default function HistoryPage() {
     !!settings.fodmap?.enabled && isStoolUser && activeView === 'digestion' && tab !== 'annee',
   )
 
+  // Charge glycémique par jour (chantier « Index et charge glycémiques »,
+  // Palier 4) : onglets Résumé (ligne sur chaque jour) et Nutrition (carte
+  // de la période), seulement si l'affichage est activé (Profil > Glycémie).
+  const glycemicOn = !!settings.glycemie?.enabled && (activeView === 'resume' || activeView === 'nutrition')
+  const { ctx: glycemicCtx } = useGlycemicContext(entries, glycemicOn)
+  const glByDate = useMemo(() => {
+    if (!glycemicOn) return null
+    const out = {}
+    for (const d of Object.keys(days)) out[d] = evaluateDayGl(days[d], MEALS_ORDER, glycemicCtx).day
+    return out
+  }, [glycemicOn, days, glycemicCtx])
+  const glSummary = useMemo(
+    () => (glByDate ? summarizePeriodGl(glByDate, statDateKeys) : null),
+    [glByDate, statDateKeys],
+  )
+  const glObjectif = settings.glycemie?.objectif_cg ?? null
+  const glOverGoalDays = glByDate && glObjectif
+    ? statDateKeys.filter(d => glByDate[d] && glByDate[d].gl > glObjectif).length
+    : 0
+
   // Période sans repas mais avec de l'activité → on ouvre d'emblée sur Activité.
   useEffect(() => {
     if (!loading && !hasEntries && hasSport && (view === 'resume' || view === 'nutrition')) {
@@ -663,6 +686,7 @@ export default function HistoryPage() {
                       key={d} dateStr={d} entries={days[d]} goalKcal={settings.goal_kcal}
                       excluded={excludedDates.has(d)} highlight={highlightKey === d}
                       onOpenDay={openDayInToday}
+                      glycemic={glByDate?.[d] ?? null}
                     />
                   ))}
             </>
@@ -678,6 +702,13 @@ export default function HistoryPage() {
               <div className="section-title">Moyennes de la période</div>
               <CalorieRing consumed={avg.kcal} goal={settings.goal_kcal} />
               <MacroBar prot={avg.prot} gluc={avg.gluc} lip={avg.lip} fib={avg.fib} goals={settings} />
+
+              {glSummary && (
+                <>
+                  <div className="section-title">Charge glycémique</div>
+                  <GlycemicHistorySection summary={glSummary} objectif={glObjectif} overGoalDays={glOverGoalDays} />
+                </>
+              )}
 
               <div className="section-title">Détail nutritionnel</div>
               <NutrientPanel totals={avg} suppTotals={avgSupp} hasEntries={hasEntries} entries={entries} onUpdate={handleUpdate} />
