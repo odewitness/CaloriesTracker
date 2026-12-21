@@ -9,7 +9,7 @@ import { useAuth } from '../lib/AuthContext'
 import { useToast } from '../lib/toast'
 import {
   User, Scale, Target, UtensilsCrossed, Droplet, Bell, Lightbulb,
-  LogOut, ChevronRight, ChevronDown, Info, HeartPulse, Dumbbell, Camera, Wheat, Moon,
+  LogOut, ChevronRight, ChevronDown, Info, HeartPulse, Dumbbell, Camera, Wheat, Moon, Activity,
 } from 'lucide-react'
 import { litres } from '../lib/water'
 import Loader from '../components/Loader'
@@ -25,6 +25,7 @@ import TodaySection from '../components/profile/TodaySection'
 import CycleSection from '../components/profile/CycleSection'
 import SportSection from '../components/profile/SportSection'
 import FodmapSection from '../components/profile/FodmapSection'
+import GlycemicSection from '../components/profile/GlycemicSection'
 import SleepSection from '../components/profile/SleepSection'
 import { STOOL_TRACKER_USER_ID } from '../lib/featureFlags'
 
@@ -328,6 +329,16 @@ export default function ProfilePage() {
     )
   }
 
+  if (section === 'glycemie') {
+    return (
+      <GlycemicSection
+        glycemie={settings.glycemie}
+        onPatch={(patch) => updateSettings({ glycemie: { ...settings.glycemie, ...patch } })}
+        onBack={back}
+      />
+    )
+  }
+
   // ── Hub ──────────────────────────────────────────────────────────────────
   const infosSummary = (age || tailleCm)
     ? [age && `${age} ans`, tailleCm && `${tailleCm} cm`].filter(Boolean).join(' · ')
@@ -343,6 +354,7 @@ export default function ProfilePage() {
   const cycleSummary = settings.cycle?.enabled ? 'Activé' : 'À activer'
   const sportSummary = settings.sport?.enabled ? 'Activé' : 'À activer'
   const fodmapSummary = settings.fodmap?.enabled ? 'Affichés' : 'Masqués'
+  const glycemicSummary = settings.glycemie?.enabled ? 'Affichée' : 'Masquée'
   const sleepObj = Number(settings.sommeil?.objectif_min) || 480
   const sleepSummary = settings.sommeil?.card_visible === false
     ? 'Masqué'
@@ -406,6 +418,7 @@ export default function ProfilePage() {
         <NavRow icon={<Dumbbell size={18} />} label="Sport" value={sportSummary} onClick={() => setSection('sport')} />
         <NavRow icon={<Moon size={18} />} label="Sommeil" value={sleepSummary} onClick={() => setSection('sommeil')} />
         <NavRow icon={<Wheat size={18} />} label="FODMAP" value={fodmapSummary} onClick={() => setSection('fodmap')} />
+        <NavRow icon={<Activity size={18} />} label="Glycémie" value={glycemicSummary} onClick={() => setSection('glycemie')} />
         <NavRow icon={<Bell size={18} />} label="Notifications" value={notifSummary} onClick={() => setSection('notifications')} />
         <NavRow icon={<Lightbulb size={18} />} label="Page du jour" value={jourSummary} onClick={() => setSection('jour')} />
       </div>
