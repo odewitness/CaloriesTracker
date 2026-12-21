@@ -139,3 +139,98 @@ export function usualPortion(food, historyQtys = []) {
 export function formatGl(gl) {
   return gl == null ? '—' : String(Math.round(gl))
 }
+
+// ── Repas et journée (Palier 2, docs/index-glycemique.md §3.4) ──────────────
+// À partir des lignes du journal (glucides déjà mis à l'échelle de qty_g).
+// CG d'un repas / d'une journée = somme des CG des lignes. Les lignes sans IG
+// connu ne sont pas additionnées : `unknownCarbs` (lignes de plus de 10 g de
+// glucides, CG inconnue) et `boundedCarbs` (lignes de 10 g ou moins, CG
+// faible mais non chiffrée) les décrivent. Les recettes viendront au Palier 3.
+
+// Repères journaliers (Université de Sydney) : < 80 faible, 80–120 modérée,
+// > 120 élevée.
+export const GL_DAY_LOW_MAX = 79
+export const GL_DAY_MEDIUM_MAX = 120
+
+export function glDayLevel(gl) {
+  if (gl == null) return 'unknown'
+  const r = Math.round(gl)
+  if (r <= GL_DAY_LOW_MAX) return 'low'
+  if (r <= GL_DAY_MEDIUM_MAX) return 'medium'
+  return 'high'
+}
+
+// Évaluation d'une ligne de journal. null si la ligne n'a pas de glucides.
+export function evaluateEntryGl(entry) {
+  const carbs = num(entry?.glucides)
+  const qty = num(entry?.qty_g)
+  if (!(carbs > 0) || !(qty > 0)) return null
+  const gi = entry.food_source === 'ciqual' && entry.food_ref_id != null
+    ? getCuratedGi(entry.food_ref_id)?.gi ?? null
+    : null
+  if (gi != null) {
+    const gl = (gi * carbs) / 100
+    return { carbs, gi, gl, level: glLevel(gl), bounded: false }
+  }
+  if (carbs <= GL_LOW_MAX) return { carbs, gi: null, gl: null, level: 'low', bounded: true }
+  return { carbs, gi: null, gl: null, level: 'unknown', bounded: false }
+}
+
+// Somme d'une liste de lignes. `gl` = somme des CG connues ; `complete` =
+// toutes les lignes ont un IG ; `lowerBound` = des lignes de plus de 10 g de
+// glucides n'ont pas d'IG (le total réel est plus haut).
+export function sumGl(entries) {
+  const out = {
+    gl: 0, carbs: 0, knownCarbs: 0, unknownCarbs: 0, boundedCarbs: 0,
+    unknownCount: 0, boundedCount: 0, byId: {}, top: [],
+  }
+  for (const e of entries || []) {
+    const ev = evaluateEntryGl(e)
+    if (!ev) continue
+    out.byId[e.id] = ev
+    out.carbs += ev.carbs
+    if (ev.gl != null) {
+      out.gl += ev.gl
+      out.knownCarbs += ev.carbs
+      out.top.push({ id: e.id, name: e.food_name, gl: ev.gl })
+    } else if (ev.bounded) {
+      out.boundedCarbs += ev.carbs
+      out.boundedCount += 1
+    } else {
+      out.unknownCarbs += ev.carbs
+      out.unknownCount += 1
+    }
+  }
+  out.top.sort((a, b) => b.gl - a.gl)
+  out.lowerBound = out.unknownCount > 0
+  out.complete = out.unknownCount === 0 && out.boundedCount === 0
+  out.empty = out.carbs === 0
+  return out
+}
+
+// Repas par repas + total du jour. `mealOrder` : repas à compter (les
+// compléments n'en font pas partie).
+export function evaluateDayGl(entries, mealOrder) {
+  const meals = {}
+  for (const m of mealOrder) meals[m] = sumGl((entries || []).filter(e => e.meal === m))
+  const day = sumGl((entries || []).filter(e => mealOrder.includes(e.meal)))
+  return { meals, day }
+}
+
+// Jauge de l'objectif journalier (décision du 2026-12-21) : neutre loin de
+// l'objectif, orange à partir de 90 %, rouge au-delà.
+export const GAUGE_WARN_RATIO = 0.9
+
+export function gaugeLevel(gl, objectif) {
+  if (!(objectif > 0) || gl == null) return null
+  const r = gl / objectif
+  if (r > 1) return 'over'
+  if (r >= GAUGE_WARN_RATIO) return 'near'
+  return 'ok'
+}
+
+// Objectif saisi dans le Profil : entier positif, sinon null (aucun).
+export function parseObjective(raw) {
+  const n = Math.round(Number(String(raw ?? '').replace(',', '.')))
+  return Number.isFinite(n) && n > 0 && n < 1000 ? n : null
+}

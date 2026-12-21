@@ -8,6 +8,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-21',
+    title: 'La charge glycémique de tes repas et de ta journée',
+    description: "Si tu as activé la charge glycémique (Profil > Glycémie), chaque repas affiche maintenant la sienne, les aliments à charge élevée portent une petite pastille, et une carte « Charge glycémique » résume ta journée sur la page du jour (tu peux la déplacer depuis Profil > Page du jour). Tu peux aussi te fixer un objectif par jour : la carte montre alors une jauge qui passe à l'orange quand tu t'en approches.",
+  },
+  {
+    date: '2026-12-21',
     title: 'La charge glycémique de tes aliments',
     description: "Dans Profil > Glycémie, tu peux afficher la charge glycémique : quand tu ajoutes un aliment, ouvres une ligne de ton journal ou une fiche de l'explorateur, tu vois combien ta portion fait monter le sucre dans le sang (faible, modérée ou élevée), l'index glycémique de l'aliment, et la charge pour ta portion habituelle. C'est un repère, pas une règle : la cuisson et le reste du repas comptent aussi.",
   },
