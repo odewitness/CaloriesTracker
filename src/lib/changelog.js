@@ -8,6 +8,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-21',
+    title: 'Plus d’aliments avec une charge glycémique',
+    description: "L'app connaît maintenant l'index glycémique de plus de 400 aliments, contre 91 avant : toutes les variétés de pommes, poires et raisins, l'orange, la fraise, la mangue, le sucre, le miel, les jus, les chocolats, les biscuits, les yaourts sucrés, les céréales du petit déjeuner, le quinoa, le boulgour… Tu verras donc beaucoup moins souvent « charge glycémique inconnue ».",
+  },
+  {
+    date: '2026-12-21',
     title: 'Ta charge glycémique dans l’Historique',
     description: "Si tu as activé la charge glycémique, l'Historique te montre maintenant ta moyenne par jour sur la semaine, le mois ou l'année (onglet Nutrition), combien de jours sont restés sous les repères, et les aliments qui pèsent le plus. Chaque jour de l'onglet Résumé affiche aussi sa charge glycémique.",
   },

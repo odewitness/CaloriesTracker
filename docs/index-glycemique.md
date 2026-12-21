@@ -272,6 +272,19 @@ précision (« IG ≈ 50 »).
   pour la moyenne des pains blancs ; la patate douce passe de 46 (bouillie)
   à 86-88 (au four) ; la pomme de terre de 73 (bouillie) à 49 (cuite puis
   refroidie). Ciqual ne précise pas toujours le mode de cuisson.
+- **Deuxième passe (2026-12-21)** : +342 codes Ciqual, soit **433 aliments**.
+  Surtout les variantes Ciqual d'aliments déjà présents (autres variétés de
+  pommes, poires, raisins ; pâtes et riz pesés crus ou cuits ; pains de mie,
+  biscottes, croissants ; purées et pommes de terre préparées ; yaourts et
+  fromages blancs sucrés ; confitures et compotes), plus des aliments
+  courants encore absents (orange, fraise, mangue, ananas, cerise, litchi,
+  sucre, miel, sirops, cola, jus, chocolats, biscuits, crèmes dessert,
+  sorbets, céréales du petit déjeuner, muesli, quinoa, boulgour, vermicelles,
+  haricots rouges, maïs, panais…). Mêmes tables, même règle T1 avant T2 ; une
+  variante sans mesure propre reprend la valeur de l'aliment mesuré le plus
+  proche (`similar`). Couverture des glucides Ciqual des journaux : **80 % →
+  86 %** (1 087 lignes sur 1 891 ont un IG). Le reste : surtout des plats
+  composés, toujours volontairement absents.
 
 ---
 
@@ -400,7 +413,7 @@ Pour ne pas surcharger l'écran :
 
 | Palier | Contenu | Migration BDD | Taille |
 |---|---|---|---|
-| **0 — Données** | ✅ Fait le 2026-12-21 : `src/lib/glycemicData.js` (91 aliments, source et niveau de confiance pour chacun), d'après les tableaux supplémentaires 1 et 2 d'Atkinson et al. 2021. Couverture : §4.5. Les portions de référence (3ᵉ choix du §3.5) restent à définir par famille au Palier 1. | Non | M |
+| **0 — Données** | ✅ Fait le 2026-12-21 : `src/lib/glycemicData.js` (91 aliments, puis 433 après la deuxième passe du même jour, source et niveau de confiance pour chacun), d'après les tableaux supplémentaires 1 et 2 d'Atkinson et al. 2021. Couverture : §4.5. Les portions de référence (3ᵉ choix du §3.5) restent à définir par famille au Palier 1. | Non | M |
 | **1 — Fiche aliment** | ✅ Testé et mergé sur main le 2026-12-21 : `src/lib/glycemic.js` (calcul, borne du §3.2, portion habituelle), `src/components/GlycemicPanel.jsx` (bloc « Charge glycémique » dans l'ajout d'aliment, la fiche d'une entrée du journal et la fiche de l'explorateur ; CG en grand, IG en second, CG à la portion habituelle ; masqué pour les recettes et les aliments à moins de 1 g de glucides /100 g ; couleurs neutres bleu / violet / ambre), Profil > Glycémie (`GlycemicSection.jsx`). Colonne `settings.glycemie` : `supabase/sql/glycemie_settings_setup.sql`, ✅ créée en production le 2026-12-21 et vérifiée (6 lignes `settings`, toutes à `{"enabled": false, "objectif_cg": null}`). Portion habituelle : médiane des 30 dernières saisies (au moins 3), sinon première portion déclarée, sinon 100 g — pas de portion de référence par famille (les familles Ciqual sont trop larges) | `settings.glycemie` | M |
 | **2 — Repas & journée** | ✅ Testé et mergé sur main le 2026-12-21 : `evaluateEntryGl` / `sumGl` / `evaluateDayGl` dans `glycemic.js` (calcul local depuis les lignes du journal, sans requête) ; ligne « Charge glycémique » sous l'en-tête de chaque repas (texte neutre, sans niveau : pas de repère officiel par repas ; « d'au moins X » si des aliments de plus de 10 g de glucides n'ont pas d'IG) ; pastille « CG X » (ambre) sur les aliments à CG ≥ 20, à côté de celle des FODMAP ; carte « Charge glycémique » de la page du jour (`GlycemicDayCard.jsx`, clé `glycemie` dans `todaySections.js`, placée avant `fodmap`) : total, niveau du jour (80 / 120) seulement si le total est complet, repas par repas avec les 2 aliments qui pèsent le plus, aliments non comptés ; objectif facultatif dans Profil > Glycémie (champ vide par défaut, enregistré à la sortie du champ) et jauge bleu → orange (≥ 90 %) → rouge (> 100 %). Recettes comptées comme « sans IG connu » jusqu'au Palier 3 | Non (champ dans `settings.glycemie`) | M |
 | **3 — Recettes, perso, explorateur** | ✅ Testé et mergé sur main le 2026-12-21 (colonne `aliments_custom.ig` créée en production le même jour). IG cherché par `lookupGi` (`glycemic.js`) : table Ciqual → IG saisi dans la fiche perso (`aliments_custom.ig`, champ « Index glycémique » du formulaire, visible si l'affichage est activé) → mots-clés du nom pour les produits scannés et les aliments perso sans IG (`GI_KEYWORDS`, ~35 familles, confiance « estimé d'après le nom ») ; les aliments Ciqual absents de la table restent inconnus. Recettes : CG par leurs ingrédients (`recipeGlRows`, même échelle que les FODMAP : poids cuit, sinon cru, sinon somme), dans le panneau de la fiche (« Surtout : … », part d'une portion de recette) comme dans les repas et la carte du jour (`useGlycemicContext` charge les recettes et les IG perso). Explorateur : filtre « Charge glycémique faible (10 ou moins) » à la portion, pastille CG sur les aliments élevés (sur tous quand le filtre est actif). Pas de tri par CG : la CG dépend de la portion, déjà portée par le filtre | `aliments_custom.ig` (`supabase/sql/glycemie_aliments_custom_setup.sql`) | M |
