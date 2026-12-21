@@ -922,16 +922,22 @@ function DaySlot({ date, onOpenModal, onOpenDetail, onOpenSource, onNavigate, fo
 
 // ── Page principale ────────────────────────────────────────────────────────
 export default function TodayPage() {
-  // `requestedDate` : posée par le calendrier (« Ouvrir cette journée ») avant
-  // de naviguer ici. Lue à l'init pour éviter un flash « aujourd'hui », puis
-  // consommée (effet ci-dessous) au cas où elle arrive après le montage.
+  // `requestedDate` : posée par le calendrier (« Ouvrir cette journée ») ou
+  // l'historique avant de naviguer ici. Lue à l'init pour éviter un flash
+  // « aujourd'hui ». Elle n'est effacée que par l'instance qui l'a lue au
+  // montage : le calendrier s'ouvre PAR-DESSUS la page du jour, qui reste
+  // montée et reçoit donc la date la première, puis App la remonte (key
+  // journalVersion) à la fermeture du calendrier. Si l'ancienne instance
+  // l'effaçait, la nouvelle repartait sur aujourd'hui.
   const { requestedDate, setRequestedDate } = useRequestTodayDate()
   const [date, setDate] = useState(() => (requestedDate ? parseYmdLocal(requestedDate) : new Date()))
   useEffect(() => {
-    if (!requestedDate) return
-    setDate(parseYmdLocal(requestedDate))
-    setRequestedDate(null)
-  }, [requestedDate, setRequestedDate])
+    if (requestedDate) setDate(parseYmdLocal(requestedDate))
+  }, [requestedDate])
+  useEffect(() => {
+    if (requestedDate) setRequestedDate(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // Deep-link depuis une notification ou un raccourci d'app (`/today?focus=water`
   // ou `/today?focus=add`) — lu une fois au montage, puis retiré de l'URL tout

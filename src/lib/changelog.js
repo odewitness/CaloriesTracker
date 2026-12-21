@@ -8,6 +8,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-21',
+    title: 'Calendrier : « Ouvrir cette journée » corrigé',
+    description: "Dans le calendrier, le bouton « Ouvrir cette journée » te ramenait toujours à aujourd'hui. Il ouvre maintenant bien la page du jour à la date que tu as choisie.",
+  },
+  {
+    date: '2026-12-21',
     title: 'Plus d’aliments avec une charge glycémique',
     description: "L'app connaît maintenant l'index glycémique de plus de 400 aliments, contre 91 avant : toutes les variétés de pommes, poires et raisins, l'orange, la fraise, la mangue, le sucre, le miel, les jus, les chocolats, les biscuits, les yaourts sucrés, les céréales du petit déjeuner, le quinoa, le boulgour… Tu verras donc beaucoup moins souvent « charge glycémique inconnue ».",
   },
