@@ -3,6 +3,7 @@
 -- (chantier « Index et charge glycémiques », Palier 3 — voir
 -- docs/index-glycemique.md).
 --
+-- EXÉCUTÉ en production le 2026-12-21 — ne pas relancer (sans danger : if not exists).
 -- Écrit le 2026-12-21. À exécuter une fois AVANT de tester la branche
 -- feature/glycemie-recettes-explorateur : le formulaire d'aliment perso écrit
 -- la clé `ig` quand l'affichage de la charge glycémique est activé ; tant que
