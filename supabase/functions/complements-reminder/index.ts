@@ -25,7 +25,11 @@ const PUSH_TRIGGER_SECRET = Deno.env.get('PUSH_TRIGGER_SECRET')!
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 
-webpush.setVapidDetails('mailto:remplace-moi@example.com', VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY)
+// Contact transmis aux services push (requis par la spec VAPID). L'adresse vit
+// dans le secret VAPID_SUBJECT (« mailto:… ») et pas ici : le dépôt est public.
+// À défaut, l'URL du projet, qui est aussi un contact valide.
+const VAPID_SUBJECT = Deno.env.get('VAPID_SUBJECT') || SUPABASE_URL
+webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY)
 
 const supabaseAdmin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
 

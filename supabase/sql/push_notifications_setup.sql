@@ -14,7 +14,8 @@
 --      présenter — la protection vient du header x-push-secret vérifié dans
 --      le code de chaque fonction.
 --   2. Leurs secrets définis (dashboard → Edge Functions → Secrets) :
---      VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, PUSH_TRIGGER_SECRET.
+--      VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, PUSH_TRIGGER_SECRET, et
+--      VAPID_SUBJECT (« mailto:adresse », contact transmis aux services push).
 --      SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY sont déjà injectées
 --      automatiquement par Supabase, pas besoin de les définir.
 --   3. PUSH_TRIGGER_SECRET doit être IDENTIQUE à la valeur rangée dans Supabase Vault
