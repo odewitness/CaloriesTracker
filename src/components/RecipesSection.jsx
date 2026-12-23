@@ -26,13 +26,19 @@ import { RECIPE_CATEGORIES, UNCATEGORIZED_LABEL } from '../lib/recipeCategories'
 import { getSeasonIcon } from '../lib/seasons'
 import { getNutriBadge } from '../lib/nutriBadge'
 import MacroPillsRow from './MacroPillsRow'
+import { GlPill } from './GlycemicPanel'
+import { useGlycemicContext } from '../hooks/useGlycemic'
+import { useSettings } from '../hooks/useSettings'
+import { sumGl, scaleGlRows, glSumText, glSumLevel } from '../lib/glycemic'
 import Loader from './Loader'
 import EmptyState from './EmptyState'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // RecipeCard — carte d'une recette dans la liste
 // ─────────────────────────────────────────────────────────────────────────────
-function RecipeCard({ recette, ingredients, prefs, onOpen, onEdit, onDelete, onShare }) {
+// glycemicCtx : contexte de useGlycemicContext, null si l'affichage de la charge
+// glycémique est désactivé (Profil > Glycémie) ou pas encore chargé.
+function RecipeCard({ recette, ingredients, prefs, glycemicCtx = null, onOpen, onEdit, onDelete, onShare }) {
   const [expanded, setExpanded] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const hasIngredients = ingredients && ingredients.length > 0
@@ -54,7 +60,13 @@ function RecipeCard({ recette, ingredients, prefs, onOpen, onEdit, onDelete, onS
   const showSeasons    = prefs.showSeasons && recette.saisons?.length > 0
   const showTime       = prefs.showTime    && totalTempsMin > 0
   const showBadge      = prefs.showBadge   && !!badge
-  const anyChip = showCategories || showSeasons || showTime || showBadge
+  // CG d'une portion, par les ingrédients.
+  const glSum = useMemo(
+    () => (glycemicCtx && prefs.showGlycemic ? sumGl(scaleGlRows(ingredients, 1 / portions), glycemicCtx) : null),
+    [glycemicCtx, prefs.showGlycemic, ingredients, portions],
+  )
+  const glText = glSumText(glSum)
+  const anyChip = showCategories || showSeasons || showTime || showBadge || !!glText
 
   const chipStyle = { background: 'var(--gray-bg)', color: 'var(--text-muted)', borderRadius: 6, padding: '2px 8px', fontSize: 10.5, fontWeight: 600 }
 
@@ -152,6 +164,7 @@ function RecipeCard({ recette, ingredients, prefs, onOpen, onEdit, onDelete, onS
                 {badge.emoji} {badge.label}
               </span>
             )}
+            {glText && <GlPill small level={glSumLevel(glSum)} text={`${glText} /portion`} />}
           </div>
         )}
 
@@ -242,6 +255,12 @@ const RecipesSection = forwardRef(function RecipesSection({ active }, ref) {
   const { user } = useAuth()
   const { recettes, ingredientsByRecette, loading: loadingRecettes, deleteRecette, refetch: refetchRecettes } = useRecipes()
   const { shareRecette } = useFeed()
+  // Charge glycémique par portion sur les cartes (si activée dans le Profil).
+  const { settings } = useSettings()
+  const glycemicOn = !!settings.glycemie?.enabled
+  const allIngredients = useMemo(() => Object.values(ingredientsByRecette).flat(), [ingredientsByRecette])
+  const { ctx, loading: loadingGlycemic } = useGlycemicContext(allIngredients, glycemicOn && active)
+  const glycemicCtx = glycemicOn && !loadingGlycemic ? ctx : null
   // Renvoie true si la recette a bien été supprimée.
   const handleDeleteRecette = async (recette) => {
     if (!await confirm({ title: `Supprimer « ${recette.nom} » ?`, message: 'La recette et ses ingrédients seront supprimés. Tes journées déjà notées ne changent pas.' })) return false
@@ -456,6 +475,7 @@ const RecipesSection = forwardRef(function RecipesSection({ active }, ref) {
                             recette={r}
                             ingredients={ingredientsByRecette[r.id]}
                             prefs={displayPrefs}
+                            glycemicCtx={glycemicCtx}
                             onOpen={(rec) => setRecipeModal({ type: 'detail', recette: rec })}
                             onEdit={(rec) => setRecipeModal({ type: 'edit', recette: rec })}
                             onDelete={() => handleDeleteRecette(r)}
@@ -471,6 +491,7 @@ const RecipesSection = forwardRef(function RecipesSection({ active }, ref) {
                         recette={r}
                         ingredients={ingredientsByRecette[r.id]}
                         prefs={displayPrefs}
+                        glycemicCtx={glycemicCtx}
                         onOpen={(rec) => setRecipeModal({ type: 'detail', recette: rec })}
                         onEdit={(rec) => setRecipeModal({ type: 'edit', recette: rec })}
                         onDelete={() => handleDeleteRecette(r)}
@@ -566,6 +587,7 @@ const RecipesSection = forwardRef(function RecipesSection({ active }, ref) {
       {displaySettingsOpen && (
         <RecipeDisplaySettingsModal
           value={displayPrefs}
+          glycemicEnabled={glycemicOn}
           onChange={updateDisplayPrefs}
           onClose={() => setDisplaySettingsOpen(false)}
         />

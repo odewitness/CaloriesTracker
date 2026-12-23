@@ -5,7 +5,7 @@ import { useFoodHistory } from '../hooks/useFoodHistory'
 import { useCustomGi, useGlRecipe } from '../hooks/useGlycemic'
 import {
   buildGiProfile, evaluateGl, usualPortion, giLevel, formatGl, sumGl,
-  recipeGlRows, recipePortionG, glLevel,
+  recipeGlRows, recipePortionG, scaleGlRows, glLevel,
   GI_LEVEL_LABEL, GL_LEVEL_LABEL, CONFIDENCE_LABEL, sourceLabel,
   HIDE_BELOW_CARBS_PER_100G,
 } from '../lib/glycemic'
@@ -146,10 +146,11 @@ function FoodGlycemic({ food, qty }) {
   )
 }
 
-// Évaluation d'une portion de recette par ses ingrédients, au format de
-// evaluateGl (gl, level, bounded, carbs) + ce qui manque.
-function evaluateRecipe(data, ctx, qtyG) {
-  const sum = sumGl(recipeGlRows(data, qtyG), ctx)
+// Évaluation d'une quantité de recette par ses ingrédients (`rows`, déjà à
+// l'échelle), au format de evaluateGl (gl, level, bounded, carbs) + ce qui
+// manque.
+function evaluateRecipe(rows, ctx) {
+  const sum = sumGl(rows, ctx)
   if (sum.empty) return { carbs: 0, gl: 0, level: 'low', bounded: false, sum }
   if (sum.knownCarbs === 0) {
     return sum.lowerBound
@@ -173,13 +174,29 @@ function recipeGlText(ev) {
 
 function RecipeGlycemic({ food, qty }) {
   const { data, ctx } = useGlRecipe(food.id)
-  const [aboutOpen, setAboutOpen] = useState(false)
   if (!data) return null
   const qtyG = parseFloat(qty) || 0
-  const ev = evaluateRecipe(data, ctx, qtyG)
+  const ev = evaluateRecipe(recipeGlRows(data, qtyG), ctx)
   if (ev.sum.empty && qtyG > 0) return null
   const portionG = recipePortionG(data)
-  const evPortion = portionG ? evaluateRecipe(data, ctx, portionG) : null
+  const evPortion = portionG ? evaluateRecipe(recipeGlRows(data, portionG), ctx) : null
+  return <RecipeGlycemicCard ev={ev} qtyG={qtyG} evPortion={evPortion} portionG={portionG} />
+}
+
+// Même bloc pour la fiche d'une recette, qui a déjà ses ingrédients (`rows`) à
+// l'échelle affichée, ajustements ponctuels compris. `ctx` : useGlycemicContext.
+// L'appelant vérifie que l'affichage est activé.
+export function RecipeRowsGlycemic({ rows, ctx, qtyG, portionG }) {
+  const ev = evaluateRecipe(rows, ctx)
+  if (ev.sum.empty || !(qtyG > 0)) return null
+  const evPortion = portionG > 0 ? evaluateRecipe(scaleGlRows(rows, portionG / qtyG), ctx) : null
+  return <RecipeGlycemicCard ev={ev} qtyG={qtyG} evPortion={evPortion} portionG={portionG} />
+}
+
+function RecipeGlycemicCard({ ev, qtyG, evPortion, portionG }) {
+  const [aboutOpen, setAboutOpen] = useState(false)
+  // Les niveaux (10 / 20) valent pour une portion : au-delà, le chiffre seul.
+  const severalPortions = portionG > 0 && qtyG > portionG * 1.5 && ev.gl != null
   const showPortion = evPortion && Math.round(portionG) !== Math.round(qtyG)
   const top = ev.sum.top.slice(0, 3).map(t => t.name)
 
@@ -192,7 +209,10 @@ function RecipeGlycemic({ food, qty }) {
             pour {fmtG(qtyG)} de recette · {fmtCarbs(ev.carbs)} de glucides
           </span>
         </span>
-        <GlPill level={ev.level} text={recipeGlText(ev)} />
+        <GlPill
+          level={severalPortions ? 'unknown' : ev.level}
+          text={severalPortions && !ev.lowerBound ? `CG ${formatGl(ev.gl)}` : recipeGlText(ev)}
+        />
       </div>
       <div style={{ padding: '0 16px 12px', fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.5 }}>
         {top.length > 0 && <div>Surtout : {top.join(', ')}</div>}

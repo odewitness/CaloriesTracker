@@ -111,7 +111,9 @@ function entryBadges(id, fodmap, glycemic) {
 // glycemic — optionnel, résultat de sumGl (src/lib/glycemic.js) pour ce repas,
 // fourni seulement si l'affichage de la charge glycémique est activé : ligne
 // « Charge glycémique » sous l'en-tête + pastille sur les aliments à CG élevée.
-export default function MealSection({ name, entries, target, plannedItems = [], onAdd, onDelete, onUpdate, onOpenDetail, onMarkPlannedEaten, onDeletePlanned, onDeleteSeries, onOpenPlannedSource, onShare, onAddFromTemplate, onCreateTemplate, onCopyFromDay, onToggleEnabled, fodmap = null, glycemic = null }) {
+// plannedGlycemicCtx — optionnel, contexte de useGlycemicContext couvrant les
+// aliments de plannedItems : CG sur les cartes des repas prévus.
+export default function MealSection({ name, entries, target, plannedItems = [], onAdd, onDelete, onUpdate, onOpenDetail, onMarkPlannedEaten, onDeletePlanned, onDeleteSeries, onOpenPlannedSource, onShare, onAddFromTemplate, onCreateTemplate, onCopyFromDay, onToggleEnabled, fodmap = null, glycemic = null, plannedGlycemicCtx = null }) {
   const enabled = target?.enabled !== false
   const toggleLabel = enabled ? `Désactiver ${name} ce jour` : `Réactiver ${name} ce jour`
   const storageKey = `meal-collapsed:${name}`
@@ -282,6 +284,7 @@ export default function MealSection({ name, entries, target, plannedItems = [], 
             <PlannedMealCard
               key={r.id}
               repas={r}
+              glycemicCtx={plannedGlycemicCtx}
               onMarkEaten={onMarkPlannedEaten}
               onDelete={onDeletePlanned}
               onDeleteSeries={onDeleteSeries}

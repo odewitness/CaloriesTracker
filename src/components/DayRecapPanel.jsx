@@ -11,6 +11,8 @@ import { useExcludedDay } from '../hooks/useExcludedDays'
 import { useSettings } from '../hooks/useSettings'
 import { useCycle } from '../hooks/useCycle'
 import { useSport } from '../hooks/useSport'
+import { useGlycemicContext } from '../hooks/useGlycemic'
+import { sumGl, glSumText } from '../lib/glycemic'
 import { useAuth } from '../lib/AuthContext'
 import { useToast } from '../lib/toast'
 import { usePlannedMealsForDate, deletePlannedMeal, deletePlannedMealSeries, markAsEaten } from '../hooks/usePlannedMeals'
@@ -48,6 +50,17 @@ export default function DayRecapPanel({ date, onPlannedChange, onExcludedChange,
   const totals = useMemo(() => computeTotals(entries), [entries])
   const nonMangesPlanifies = useMemo(() => repasPlanifies.filter(r => !r.mange), [repasPlanifies])
   const foodEntries = useMemo(() => entries.filter(e => !isWaterEntry(e)), [entries])
+
+  // Charge glycémique du jour, par repas et des repas prévus (si activée).
+  const glycemicOn = !!settings.glycemie?.enabled
+  const glycemicFoods = useMemo(
+    () => [...foodEntries, ...nonMangesPlanifies.flatMap(r => r.items || [])],
+    [foodEntries, nonMangesPlanifies],
+  )
+  const { ctx, loading: loadingGlycemic } = useGlycemicContext(glycemicFoods, glycemicOn)
+  const glycemicCtx = glycemicOn && !loadingGlycemic ? ctx : null
+  const glOf = (rows) => (glycemicCtx ? glSumText(sumGl(rows, glycemicCtx)) : null)
+  const dayGl = glOf(foodEntries.filter(e => MEALS.includes(e.meal)))
 
   const mealSummary = useMemo(() => MEALS
     .map(m => {
@@ -156,6 +169,7 @@ export default function DayRecapPanel({ date, onPlannedChange, onExcludedChange,
             <PlannedMealCard
               key={r.id}
               repas={r}
+              glycemicCtx={glycemicCtx}
               onMarkEaten={handleMarkEaten}
               onDelete={handleDeletePlanifie}
               onDeleteSeries={handleDeleteSeries}
@@ -172,9 +186,13 @@ export default function DayRecapPanel({ date, onPlannedChange, onExcludedChange,
           </div>
         ) : (
           <>
-            {mealSummary.map(({ meal, count, kcal }) => (
-              <SummaryRow key={meal} label={meal} value={`${count} aliment${count > 1 ? 's' : ''} · ${Math.round(kcal)} kcal`} />
-            ))}
+            {mealSummary.map(({ meal, count, kcal }) => {
+              const gl = glOf(foodEntries.filter(e => e.meal === meal))
+              return (
+                <SummaryRow key={meal} label={meal} value={`${count} aliment${count > 1 ? 's' : ''} · ${Math.round(kcal)} kcal${gl ? ` · ${gl}` : ''}`} />
+              )
+            })}
+            {dayGl && <SummaryRow label="Charge glycémique du jour" value={dayGl} />}
             {supplementCount > 0 && (
               <SummaryRow label="Compléments" value={`${supplementCount} pris`} />
             )}

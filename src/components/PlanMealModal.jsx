@@ -16,6 +16,7 @@ import { SUPPLEMENT_MEAL } from './SupplementSection'
 import { fmt } from '../lib/dates'
 import Loader from './Loader'
 import EmptyState from './EmptyState'
+import GlycemicLine from './GlycemicLine'
 
 const RECURRENCE_CAP = 90
 
@@ -249,9 +250,12 @@ function ScheduleStep({ source, defaultDate, defaultMeal, forcedMeal, onBack, on
       </div>
 
       <div className="page-modal-body">
-        <div className="card" style={{ padding: '10px 14px', marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>{(source.items || []).length} aliment{(source.items || []).length > 1 ? 's' : ''}</span>
-          <span style={{ fontSize: 14, fontWeight: 700 }}>{Math.round(totalKcal)} kcal</span>
+        <div className="card" style={{ padding: '10px 14px', marginBottom: 16 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>{(source.items || []).length} aliment{(source.items || []).length > 1 ? 's' : ''}</span>
+            <span style={{ fontSize: 14, fontWeight: 700 }}>{Math.round(totalKcal)} kcal</span>
+          </div>
+          <GlycemicLine rows={source.items} neutral style={{ marginTop: 8 }} />
         </div>
 
         <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '.5px', marginBottom: 8 }}>

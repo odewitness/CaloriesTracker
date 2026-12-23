@@ -9,6 +9,7 @@ import FoodPicker from './FoodPicker'
 import EditableFoodRow from './EditableFoodRow'
 import { scaleFood } from '../lib/nutrients'
 import EmptyState from './EmptyState'
+import GlycemicLine from './GlycemicLine'
 import FieldLabel from './FieldLabel'
 import { RECIPE_CATEGORIES } from '../lib/recipeCategories'
 import { SEASONS, getSeasonIcon } from '../lib/seasons'
@@ -549,6 +550,9 @@ export default function RecipeFormModal({ recette, ingredients: initIngredients 
               <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                 → <strong style={{ color: 'var(--text)' }}>{Math.round(per100.energie_kcal * poidsRef / 100 / parseInt(portions))} kcal</strong> par portion ({Math.round(poidsRef / parseInt(portions))} g)
               </div>
+            )}
+            {parseInt(portions) > 0 && (
+              <GlycemicLine rows={ingredients} portions={parseInt(portions)} label="Charge glycémique par portion" style={{ marginTop: 10 }} />
             )}
           </div>
         )}

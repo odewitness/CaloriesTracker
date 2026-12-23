@@ -7,6 +7,8 @@ import { MEALS_ORDER, computeTotals } from '../lib/nutrients'
 import { deviationLevel } from '../lib/mealPlanner'
 import { deletePlannedMeal, deletePlannedMeals } from '../hooks/usePlannedMeals'
 import { useBatchCooking, removePlanFromBatch } from '../hooks/useBatchCooking'
+import { useGlycemicContext } from '../hooks/useGlycemic'
+import { sumGl, glSumText } from '../lib/glycemic'
 import { fmt } from '../lib/dates'
 import { readAppliedPlans } from '../lib/mealPlannerApply'
 import PlanMealModal from './PlanMealModal'
@@ -163,6 +165,23 @@ export default function WeekMenuBoard({ anchorDate, plannedByDate, settings, onC
       avgKcal: plannedDays ? Math.round(kcal / plannedDays) : 0,
     }
   }, [days, plannedByDate, enabledMeals.length, mealSet])
+
+  // Charge glycémique prévue par jour (si activée dans le Profil).
+  const glycemicOn = !!settings?.glycemie?.enabled
+  const weekFoods = useMemo(() => {
+    const out = {}
+    for (const d of days) {
+      out[d] = (plannedByDate?.[d] || []).filter(r => mealSet.has(r.meal)).flatMap(r => r.items || [])
+    }
+    return out
+  }, [days, plannedByDate, mealSet])
+  const { ctx: glycemicCtx, loading: loadingGlycemic } = useGlycemicContext(
+    useMemo(() => Object.values(weekFoods).flat(), [weekFoods]), glycemicOn,
+  )
+  const glTextByDate = useMemo(() => {
+    if (!glycemicOn || loadingGlycemic) return {}
+    return Object.fromEntries(days.map(d => [d, glSumText(sumGl(weekFoods[d], glycemicCtx))]))
+  }, [glycemicOn, loadingGlycemic, glycemicCtx, weekFoods, days])
 
   // Lignes de la semaine affichée qui appartiennent à un plan généré par le
   // planificateur (recurrence_group_id présent dans le stash).
@@ -348,6 +367,7 @@ export default function WeekMenuBoard({ anchorDate, plannedByDate, settings, onC
                   color: dayKcalTarget > 0 ? LEVEL_COLOR[deviationLevel(dayKcal, dayKcalTarget)] : 'var(--text-hint)',
                 }}>
                   {Math.round(dayKcal)}{dayKcalTarget > 0 ? ` / ${dayKcalTarget}` : ''} kcal
+                  {glTextByDate[dateStr] && <span style={{ color: 'var(--text-hint)' }}> · {glTextByDate[dateStr]}</span>}
                 </span>
               )}
             </div>

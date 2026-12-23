@@ -9,6 +9,7 @@ const INFO_TOGGLES = [
   { key: 'showSeasons', label: 'Saisons' },
   { key: 'showTime',    label: 'Temps de préparation' },
   { key: 'showBadge',   label: 'Badge « riche en… »' },
+  { key: 'showGlycemic', label: 'Charge glycémique', glycemic: true },
 ]
 
 const sectionLabel = {
@@ -46,7 +47,7 @@ function Segmented({ options, value, onChange }) {
 // immédiate : chaque changement remonte via onChange, RecipesSection persiste
 // en localStorage.
 // ─────────────────────────────────────────────────────────────────────────────
-export default function RecipeDisplaySettingsModal({ value, onChange, onClose }) {
+export default function RecipeDisplaySettingsModal({ value, onChange, onClose, glycemicEnabled = false }) {
   useBackButton(onClose)
   const set = (patch) => onChange({ ...value, ...patch })
 
@@ -67,7 +68,7 @@ export default function RecipeDisplaySettingsModal({ value, onChange, onClose })
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '0 20px 14px' }}>
           <div style={sectionLabel}>Informations affichées</div>
           <div className="card" style={{ padding: 0, marginBottom: 22, overflow: 'hidden' }}>
-            {INFO_TOGGLES.map(t => (
+            {INFO_TOGGLES.filter(t => !t.glycemic || glycemicEnabled).map(t => (
               <Row key={t.key} label={t.label}>
                 <ToggleSwitch checked={value[t.key]} onClick={() => set({ [t.key]: !value[t.key] })} />
               </Row>

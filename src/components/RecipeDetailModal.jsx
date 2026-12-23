@@ -2,12 +2,16 @@ import React, { useState, useEffect, useMemo } from 'react'
 import { ArrowLeft, Pencil, MoreVertical, Trash2, Share2, Minus, Plus, CalendarPlus, Clock, Flame, Hourglass, Link2, BookOpen } from 'lucide-react'
 import NutrientPanel from './NutrientPanel'
 import FodmapPanel from './FodmapPanel'
+import { GlPill, RecipeRowsGlycemic } from './GlycemicPanel'
 import FoodDetailModal from './FoodDetailModal'
 import RecipePhoto from './RecipePhoto'
 import CookModeButton from './CookModeButton'
 import { ALL_NUTRIENT_KEYS } from '../lib/nutrients'
 import { useBackButton } from '../hooks/useBackButton'
 import { useWakeLock } from '../hooks/useWakeLock'
+import { useSettings } from '../hooks/useSettings'
+import { useGlycemicContext } from '../hooks/useGlycemic'
+import { sumGl, scaleGlRows, glSumText, glSumLevel, GL_LEVEL_LABEL } from '../lib/glycemic'
 import { sumIngredients, calcPer100g } from '../hooks/useRecipes'
 import { parseInstructionSteps, annotateInstructionSteps } from '../lib/recipeInstructions'
 import { getSeasonIcon } from '../lib/seasons'
@@ -206,6 +210,27 @@ export default function RecipeDetailModal({ recette, ingredients, ingredientsLoa
   // refléter les ajustements ponctuels éventuels.
   const displayTotals = useMemo(() => sumIngredients(scaledIngredients), [scaledIngredients])
 
+  // Charge glycémique à l'échelle affichée (si activée dans le Profil). Les
+  // niveaux n'ont de sens que pour une portion : au-delà, chiffre seul +
+  // rappel par portion.
+  const { settings } = useSettings()
+  const glycemicOn = !!settings.glycemie?.enabled
+  const { ctx: glycemicCtx, loading: glycemicLoading } = useGlycemicContext(ingredients, glycemicOn)
+  const glycemic = useMemo(() => {
+    if (!glycemicOn || glycemicLoading) return null
+    const sum = sumGl(scaledIngredients, glycemicCtx)
+    const text = glSumText(sum)
+    if (!text) return null
+    const several = (scale === 'portion' || scale === 'plat') && portionsSouhaitees > 1
+    if (several) {
+      const perPortion = sumGl(scaleGlRows(scaledIngredients, 1 / portionsSouhaitees), glycemicCtx)
+      return { level: 'unknown', text, hint: `${glSumText(perPortion)} par portion` }
+    }
+    const level = glSumLevel(sum)
+    const label = level === 'unknown' || sum.knownCarbs === 0 ? '' : ` · ${GL_LEVEL_LABEL[level]}`
+    return { level, text: `${text}${label}`, hint: null }
+  }, [glycemicOn, glycemicLoading, glycemicCtx, scaledIngredients, scale, portionsSouhaitees])
+
   const commitQtyOverride = (id, rawValue) => {
     setEditingQtyId(null)
     const val = parseFloat(String(rawValue).replace(',', '.'))
@@ -382,6 +407,14 @@ export default function RecipeDetailModal({ recette, ingredients, ingredientsLoa
                   </div>
 
                   <MacroGrid totals={displayTotals} />
+
+                  {glycemic && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', flex: 1 }}>Charge glycémique</span>
+                      {glycemic.hint && <span style={{ fontSize: 11, color: 'var(--text-hint)' }}>{glycemic.hint}</span>}
+                      <GlPill level={glycemic.level} text={glycemic.text} />
+                    </div>
+                  )}
 
                   <div style={{ fontSize: 11, color: 'var(--text-hint)', marginTop: 10 }}>
                     Autres échelles : {Math.round(per100.energie_kcal)} kcal / 100 g · {Math.round(totaux.energie_kcal)} kcal le plat entier ({Math.round(poidsRef)} g)
@@ -572,6 +605,12 @@ export default function RecipeDetailModal({ recette, ingredients, ingredientsLoa
           ) : per100 ? (
             <>
               <NutrientPanel totals={displayTotals} hasEntries={true} defaultOpen />
+              {/* Charge glycémique, même échelle, ingrédients qui pèsent le plus */}
+              {glycemicOn && !glycemicLoading && (
+                <div style={{ marginTop: 12 }}>
+                  <RecipeRowsGlycemic rows={scaledIngredients} ctx={glycemicCtx} qtyG={displayQtyG} portionG={grammesParPortion} />
+                </div>
+              )}
               {/* FODMAP à l'échelle affichée (si activé dans le Profil) */}
               <div style={{ marginTop: 12 }}>
                 <FodmapPanel food={fodmapFood} qty={displayQtyG} />

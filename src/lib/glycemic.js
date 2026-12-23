@@ -365,6 +365,35 @@ export function sumGl(entries, ctx = EMPTY_CTX) {
   return out
 }
 
+// Lignes (ingrédients de recette, aliments d'un repas type…) ramenées à une
+// autre quantité, ex. `1 / portions` pour une portion. À faire AVANT sumGl :
+// la borne des 10 g de glucides s'apprécie sur la quantité mangée.
+export function scaleGlRows(rows, factor) {
+  return (rows || []).map(r => ({
+    id: r.id,
+    food_name: r.food_name,
+    food_source: r.food_source,
+    food_ref_id: r.food_ref_id,
+    qty_g: (num(r.qty_g) || 0) * factor,
+    glucides: (num(r.glucides) || 0) * factor,
+  }))
+}
+
+// Texte court d'une somme (cartes, listes, planning) : « CG 12 », « CG ≥ 12 »
+// si une partie n'est pas chiffrée, « CG faible » / « CG inconnue » sans aucun
+// IG connu. null s'il n'y a pas de glucides du tout.
+export function glSumText(sum) {
+  if (!sum || sum.empty) return null
+  if (sum.knownCarbs === 0) return sum.lowerBound ? 'CG inconnue' : 'CG faible'
+  return `CG ${sum.lowerBound ? '≥ ' : ''}${formatGl(sum.gl)}`
+}
+
+// Niveau d'une somme lue comme UNE portion (repères 10 / 20).
+export function glSumLevel(sum) {
+  if (!sum || sum.lowerBound) return 'unknown'
+  return sum.knownCarbs === 0 ? 'low' : glLevel(sum.gl)
+}
+
 // Repas par repas + total du jour. `mealOrder` : repas à compter (les
 // compléments n'en font pas partie).
 export function evaluateDayGl(entries, mealOrder, ctx = EMPTY_CTX) {

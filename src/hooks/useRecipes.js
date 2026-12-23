@@ -26,11 +26,12 @@ export function useRecipes() {
         .select('*')
         .eq('user_id', user.id)
         .order('created_at', { ascending: false }),
-      // food_name + qty_g : utile pour la recherche ET pour l'affichage inline
+      // food_name + qty_g : utile pour la recherche ET pour l'affichage inline ;
+      // source, référence et glucides : charge glycémique d'une portion.
       // (fetchAllRows : au-delà de 1000 ingrédients, une requête simple en perd).
       fetchAllRows(() => supabase
         .from('recette_ingredients')
-        .select('recette_id, food_name, qty_g')
+        .select('recette_id, food_name, qty_g, food_source, food_ref_id, glucides')
         .eq('user_id', user.id)
         .order('created_at', { ascending: true })
         .order('id', { ascending: true }),
@@ -41,7 +42,10 @@ export function useRecipes() {
     const grouped = {}
     for (const ing of ingredientsData || []) {
       if (!grouped[ing.recette_id]) grouped[ing.recette_id] = []
-      grouped[ing.recette_id].push({ food_name: ing.food_name, qty_g: ing.qty_g })
+      grouped[ing.recette_id].push({
+        food_name: ing.food_name, qty_g: ing.qty_g,
+        food_source: ing.food_source, food_ref_id: ing.food_ref_id, glucides: ing.glucides,
+      })
     }
     setIngredientsByRecette(grouped)
     setLoading(false)

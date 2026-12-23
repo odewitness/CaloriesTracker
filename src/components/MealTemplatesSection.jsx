@@ -20,6 +20,10 @@ import {
 } from '../lib/mealTemplateSort'
 import { getSeasonIcon } from '../lib/seasons'
 import MacroPillsRow from './MacroPillsRow'
+import { GlPill } from './GlycemicPanel'
+import { useGlycemicContext } from '../hooks/useGlycemic'
+import { useSettings } from '../hooks/useSettings'
+import { sumGl, scaleGlRows, glSumText, glSumLevel } from '../lib/glycemic'
 import Loader from './Loader'
 import EmptyState from './EmptyState'
 
@@ -34,7 +38,7 @@ import EmptyState from './EmptyState'
 
 // Carte repas type — même habillage que les cartes Aliments/Recettes (rayon
 // 16, pastilles de macros, badge nutritionnel), menu "..." pour les actions.
-function MealTemplateCard({ repas, onDelete, onEdit, onAddToJournal, onPlan }) {
+function MealTemplateCard({ repas, glycemicCtx = null, onDelete, onEdit, onAddToJournal, onPlan }) {
   const [expanded, setExpanded] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const items = repas.items || []
@@ -45,6 +49,12 @@ function MealTemplateCard({ repas, onDelete, onEdit, onAddToJournal, onPlan }) {
   const totalLip    = items.reduce((s, i) => s + (i.lipides || 0), 0)
   const totalFibres = items.reduce((s, i) => s + (i.fibres || 0), 0)
   const portions = repas.nb_portions || 1
+  // CG d'une portion (glycemicCtx null : affichage désactivé ou en chargement).
+  const glSum = useMemo(
+    () => (glycemicCtx ? sumGl(scaleGlRows(repas.items, 1 / portions), glycemicCtx) : null),
+    [glycemicCtx, repas.items, portions],
+  )
+  const glText = glSumText(glSum)
 
   const badge = hasItems ? getNutriBadge({ energie_kcal: totalKcal, proteines: totalProt, glucides: totalGluc, lipides: totalLip, fibres: totalFibres }) : null
 
@@ -118,6 +128,7 @@ function MealTemplateCard({ repas, onDelete, onEdit, onAddToJournal, onPlan }) {
               {badge.emoji} {badge.label}
             </span>
           )}
+          {glText && <GlPill small level={glSumLevel(glSum)} text={`${glText} /portion`} />}
         </div>
 
         {repas.description && (
@@ -192,6 +203,13 @@ const MealTemplatesSection = forwardRef(function MealTemplatesSection({ active }
   const [collapsedCategories, setCollapsedCategories] = useState(() => new Set())
 
   useEffect(() => { load() }, [user])
+
+  // Charge glycémique par portion sur les cartes (si activée dans le Profil).
+  const { settings } = useSettings()
+  const glycemicOn = !!settings.glycemie?.enabled
+  const allItems = useMemo(() => repasList.flatMap(r => r.items || []), [repasList])
+  const { ctx, loading: loadingGlycemic } = useGlycemicContext(allItems, glycemicOn && active)
+  const glycemicCtx = glycemicOn && !loadingGlycemic ? ctx : null
 
   // Normalise pour une recherche insensible à la casse et aux accents
   const normalize = (s) => (s || '').toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '')
@@ -354,6 +372,7 @@ const MealTemplatesSection = forwardRef(function MealTemplatesSection({ active }
                   <MealTemplateCard
                     key={r.id}
                     repas={r}
+                    glycemicCtx={glycemicCtx}
                     onDelete={handleDelete}
                     onEdit={setEditTarget}
                     onAddToJournal={handleAddToJournal}

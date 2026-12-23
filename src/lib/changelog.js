@@ -8,6 +8,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-23',
+    title: 'La charge glycémique de tes recettes',
+    description: "Tu vois maintenant la charge glycémique d'une portion sur tes recettes et tes repas types, dans la liste comme dans la fiche. Elle s'affiche aussi sur tes repas prévus, dans le menu de la semaine et quand tu génères un plan. Pour la voir, active l'affichage dans Profil > Glycémie.",
+  },
+  {
+    date: '2026-12-23',
     title: 'Télécharge tes données',
     description: "Dans ton Profil, « Télécharger mes données » te donne ton journal dans un fichier à ouvrir avec Excel, Numbers ou Google Sheets, ou une copie de sauvegarde de tout ton compte.",
   },

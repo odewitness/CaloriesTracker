@@ -9,7 +9,10 @@ import { useAuth } from '../lib/AuthContext'
 import { useToast } from '../lib/toast'
 import { useConfirm } from '../lib/confirm'
 import { deviationLevel, batchSummary, slotGroupKey, MACRO_STRICTNESS_LEVELS, MACRO_STRICTNESS_LABELS } from '../lib/mealPlanner'
-import { addDaysStr, stashAppliedPlan, readAppliedPlans, removeAppliedPlan } from '../lib/mealPlannerApply'
+import { useSettings } from '../hooks/useSettings'
+import { useGlycemicContext } from '../hooks/useGlycemic'
+import { sumGl, glSumText } from '../lib/glycemic'
+import { addDaysStr, planToPlannedRows, stashAppliedPlan, readAppliedPlans, removeAppliedPlan } from '../lib/mealPlannerApply'
 import { mondayOf } from '../lib/dates'
 import { SEASONS, getSeasonIcon } from '../lib/seasons'
 import { RECIPE_CATEGORIES } from '../lib/recipeCategories'
@@ -821,6 +824,23 @@ function PreviewView({
     () => batchSummary(plan, { recettesById, templatesById }),
     [plan, recettesById, templatesById],
   )
+  // Charge glycémique de chaque jour du plan (si activée dans le Profil) : mêmes
+  // lignes que celles qui iront au calendrier.
+  const { settings } = useSettings()
+  const glycemicOn = !!settings.glycemie?.enabled
+  const dayFoods = useMemo(() => {
+    if (!glycemicOn) return []
+    return plan.days.map(day => planToPlannedRows({ days: [day] }, { startDateStr, recettesById, templatesById })
+      .rows.flatMap(r => r.items))
+  }, [glycemicOn, plan, startDateStr, recettesById, templatesById])
+  const { ctx: glycemicCtx, loading: loadingGlycemic } = useGlycemicContext(
+    useMemo(() => dayFoods.flat(), [dayFoods]), glycemicOn,
+  )
+  const dayGlTexts = useMemo(
+    () => (glycemicOn && !loadingGlycemic ? dayFoods.map(f => glSumText(sumGl(f, glycemicCtx))) : []),
+    [glycemicOn, loadingGlycemic, glycemicCtx, dayFoods],
+  )
+
   // Regroupé par catégorie (plats / desserts / petits-déj…), dans l'ordre de
   // BATCH_CAT_ORDER — pour lire le récap d'un coup d'œil.
   const groupedBatches = useMemo(() => {
@@ -914,6 +934,7 @@ function PreviewView({
             >
               <span style={{ fontSize: 13, fontWeight: 700, textTransform: 'capitalize' }}>{dayChipLabel(startDateStr, di)}</span>
               <KcalPill kcal={day.totals.kcal} target={day.target.kcal} />
+              {dayGlTexts[di] && <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-hint)', whiteSpace: 'nowrap' }}>{dayGlTexts[di]}</span>}
               <ChevronDown size={13} style={{ color: 'var(--text-hint)', flexShrink: 0, transform: dayMacrosOpen ? 'rotate(180deg)' : 'none', transition: 'transform .15s' }} />
             </button>
             <button

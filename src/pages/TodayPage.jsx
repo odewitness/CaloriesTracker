@@ -344,6 +344,9 @@ const DaySlot = React.memo(function DaySlot({ date, active, onOpenModal, onOpenD
   // ou du nom ; recettes comptées par leurs ingrédients (useGlycemicContext).
   const glycemicEnabled = !!settings.glycemie?.enabled
   const { ctx: glycemicCtx } = useGlycemicContext(entries, glycemicEnabled)
+  // Repas prévus : contexte à part, pour ne pas retarder celui du journal.
+  const plannedFoods = useMemo(() => nonMangesPlanifies.flatMap(r => r.items || []), [nonMangesPlanifies])
+  const { ctx: plannedCtx, loading: loadingPlannedCtx } = useGlycemicContext(plannedFoods, glycemicEnabled)
   const glycemic = useMemo(
     () => (glycemicEnabled ? evaluateDayGl(entries, MEALS, glycemicCtx) : null),
     [glycemicEnabled, entries, glycemicCtx],
@@ -689,6 +692,7 @@ const DaySlot = React.memo(function DaySlot({ date, active, onOpenModal, onOpenD
             onCopyFromDay={setCopyFromDayMeal}
             fodmap={fodmapMeals?.[m] ?? null}
             glycemic={glycemic?.meals[m] ?? null}
+            plannedGlycemicCtx={glycemicEnabled && !loadingPlannedCtx ? plannedCtx : null}
           />
         ))}
       </div>
