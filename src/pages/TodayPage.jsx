@@ -164,7 +164,9 @@ function DaySlot({ date, onOpenModal, onOpenDetail, onOpenSource, onNavigate, fo
   }
   const handleWaterUndo = async () => {
     const last = waterEntries[waterEntries.length - 1]
-    if (last) await deleteEntry(last.id)
+    if (!last) return
+    const { error } = await deleteEntry(last.id)
+    if (error) toast('Erreur, rien n’a été supprimé')
   }
   // Franchissement de l'objectif d'eau du jour (transition détectée par
   // WaterSection, déclenché une seule fois). Réservé au slot "aujourd'hui".
@@ -203,8 +205,8 @@ function DaySlot({ date, onOpenModal, onOpenDetail, onOpenSource, onNavigate, fo
     setSportSheet(null)
   }
   const handleDeleteSport = async (id) => {
-    await removeSport(id)
-    toast('Supprimé')
+    const { error } = await removeSport(id)
+    toast(error ? 'Erreur, rien n’a été supprimé' : 'Supprimé')
     setSportSheet(null)
   }
 
@@ -220,8 +222,8 @@ function DaySlot({ date, onOpenModal, onOpenDetail, onOpenSource, onNavigate, fo
     setStoolSheet(null)
   }
   const handleDeleteStool = async (id) => {
-    await removeStool(id)
-    toast('Supprimé')
+    const { error } = await removeStool(id)
+    toast(error ? 'Erreur, rien n’a été supprimé' : 'Supprimé')
     setStoolSheet(null)
   }
   // Symptômes sans passage (chantier FODMAP, Palier 4) — même feuille que les
@@ -237,8 +239,8 @@ function DaySlot({ date, onOpenModal, onOpenDetail, onOpenSource, onNavigate, fo
     setStoolSheet(null)
   }
   const handleDeleteSymptom = async (id) => {
-    await removeSymptom(id)
-    toast('Supprimé')
+    const { error } = await removeSymptom(id)
+    toast(error ? 'Erreur, rien n’a été supprimé' : 'Supprimé')
     setStoolSheet(null)
   }
   // ── Sommeil ─────────────────────────────────────────────────────────────
@@ -265,8 +267,8 @@ function DaySlot({ date, onOpenModal, onOpenDetail, onOpenSource, onNavigate, fo
     setSleepSheet(null)
   }
   const handleDeleteSleep = async () => {
-    await removeSleep()
-    toast('Supprimé')
+    const { error } = await removeSleep()
+    toast(error ? 'Erreur, rien n’a été supprimé' : 'Supprimé')
     setSleepSheet(null)
   }
 
@@ -481,7 +483,8 @@ function DaySlot({ date, onOpenModal, onOpenDetail, onOpenSource, onNavigate, fo
 
   const handleDelete = async (id) => {
     const entry = entries.find(e => e.id === id)
-    await deleteEntry(id)
+    const { error } = await deleteEntry(id)
+    if (error) { toast('Erreur, rien n’a été supprimé'); return }
     hapticRemove()
     if (!entry) { toast('Supprimé'); return }
     // Réinsertion avec les mêmes valeurs (id/date/user_id/created_at régénérés).
@@ -955,6 +958,30 @@ export default function TodayPage() {
   const [modal, setModal] = useState(null)
   const [detailEntry, setDetailEntry] = useState(null)
   const [sourceDetail, setSourceDetail] = useState(null) // repas_planifies en cours de "voir sa page dédiée"
+
+  // App laissée ouverte la nuit : au retour, si la page montrait « aujourd'hui »
+  // et que le jour a changé, on passe au nouveau jour. Une autre date choisie
+  // exprès n'est pas touchée, ni une fenêtre d'ajout ou de détail ouverte.
+  const lastTodayRef = useRef(fmt(new Date()))
+  const overlayOpen = !!(modal || detailEntry || sourceDetail)
+  useEffect(() => {
+    const syncDay = () => {
+      if (document.visibilityState !== 'visible' || overlayOpen) return
+      const today = fmt(new Date())
+      const previous = lastTodayRef.current
+      if (today === previous) return
+      lastTodayRef.current = today
+      setDate(d => (fmt(d) === previous ? new Date() : d))
+    }
+    // Pas d'appel direct ici : quelqu'un qui note son dîner à minuit passé reste
+    // sur la même journée tant que l'app n'a pas été quittée.
+    document.addEventListener('visibilitychange', syncDay)
+    window.addEventListener('focus', syncDay)
+    return () => {
+      document.removeEventListener('visibilitychange', syncDay)
+      window.removeEventListener('focus', syncDay)
+    }
+  }, [overlayOpen])
 
   // ── Swipe ───────────────────────────────────────────────────────────────
   const touchStartX = useRef(null)

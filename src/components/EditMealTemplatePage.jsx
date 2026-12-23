@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { Plus, Trash2, CalendarDays, ArrowLeft } from 'lucide-react'
 import { useToast } from '../lib/toast'
-import { ALL_NUTRIENT_KEYS } from '../lib/nutrients'
+import { resizeTemplateItem, hasInvalidQty, cleanTemplateItem } from '../lib/mealTemplateItems'
 import AddFoodModal from './AddFoodModal'
 import ImportFromDayModal from './ImportFromDayModal'
 import { useBackButton } from '../hooks/useBackButton'
@@ -55,32 +55,16 @@ export default function EditMealTemplatePage({ repas, onSave, onClose }) {
 
   const removeItem = (i) => setItems(prev => prev.filter((_, idx) => idx !== i))
 
-  const updateItemQty = (i, qty) => {
-    setItems(prev => prev.map((item, idx) => {
-      if (idx !== i) return item
-      const f = qty / item.qty_g
-      const updated = {
-        ...item,
-        qty_g: qty,
-        energie_kcal: parseFloat((item.energie_kcal * f).toFixed(1)),
-        proteines: parseFloat((item.proteines * f).toFixed(2)),
-        glucides: parseFloat((item.glucides * f).toFixed(2)),
-        lipides: parseFloat((item.lipides * f).toFixed(2)),
-        fibres: parseFloat(((item.fibres || 0) * f).toFixed(2)),
-      }
-      for (const key of ALL_NUTRIENT_KEYS) {
-        const raw = item[key]
-        updated[key] = raw != null ? parseFloat((raw * f).toFixed(4)) : null
-      }
-      return updated
-    }))
-  }
+  const updateItemQty = (i, text) =>
+    setItems(prev => prev.map((item, idx) => idx === i ? resizeTemplateItem(item, text) : item))
 
   const save = async () => {
     if (!nom.trim()) { toast('Donne un nom au repas'); return }
     if (items.length === 0) { toast('Ajoute au moins un aliment'); return }
+    const missing = items.find(hasInvalidQty)
+    if (missing) { toast(`Indique un grammage pour « ${missing.food_name} »`); return }
     setSaving(true)
-    await onSave({ nom: nom.trim(), description: desc.trim(), items, nb_portions: portions, categories, saisons })
+    await onSave({ nom: nom.trim(), description: desc.trim(), items: items.map(cleanTemplateItem), nb_portions: portions, categories, saisons })
     setSaving(false)
   }
 
@@ -193,8 +177,8 @@ export default function EditMealTemplatePage({ repas, onSave, onClose }) {
               </div>
               <input
                 type="number"
-                value={item.qty_g}
-                onChange={e => updateItemQty(i, parseFloat(e.target.value) || 0)}
+                value={item._qtyText ?? item.qty_g}
+                onChange={e => updateItemQty(i, e.target.value)}
                 style={{ width: 60, textAlign: 'center', border: '1px solid var(--border)', borderRadius: 6, padding: '5px', fontSize: 13, fontWeight: 600, fontFamily: 'var(--font)', outline: 'none', background: 'var(--gray-bg)' }}
               />
               <span style={{ fontSize: 11, color: 'var(--text-hint)' }}>g</span>

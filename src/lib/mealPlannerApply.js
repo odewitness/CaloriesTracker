@@ -59,6 +59,22 @@ export function stashAppliedPlan(info) {
   writeAppliedPlans(list)
 }
 
+// Recettes et repas types présents dans des lignes `repas_planifies`. Repli pour
+// nettoyer Ma fournée quand on ignore quelles lignes le plan y avait versées
+// (plan appliqué avant l'ajout de `batchIds`, ou sur un autre appareil).
+export function batchRefsFromPlannedRows(rows) {
+  const recetteIds = new Set()
+  const repasTypeIds = new Set()
+  for (const row of rows || []) {
+    if (row.source_type === 'recette' && row.source_id) recetteIds.add(row.source_id)
+    if (row.source_type === 'repas_type' && row.source_id) repasTypeIds.add(row.source_id)
+    for (const it of row.items || []) {
+      if (it.food_source === 'recette' && it.food_ref_id) recetteIds.add(it.food_ref_id)
+    }
+  }
+  return { recetteIds: [...recetteIds], repasTypeIds: [...repasTypeIds] }
+}
+
 export function removeAppliedPlan(groupId) {
   writeAppliedPlans(readAppliedPlans().filter(p => p.groupId !== groupId))
 }

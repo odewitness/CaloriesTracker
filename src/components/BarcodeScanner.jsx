@@ -26,7 +26,6 @@ const REQUIRED_MATCHES = 2
 
 export default function BarcodeScanner({ onDetected, onClose }) {
   const videoRef = useRef(null)
-  const readerRef = useRef(null)
   const detectedRef = useRef(false)
   const candidatesRef = useRef({}) // code -> nombre de lectures consécutives
   const lastCodeRef = useRef(null)
@@ -48,23 +47,25 @@ export default function BarcodeScanner({ onDetected, onClose }) {
     hints.set(DecodeHintType.TRY_HARDER, true)
 
     const reader = new BrowserMultiFormatReader(hints)
-    readerRef.current = reader
+    let controls = null
+    let cancelled = false
 
     const startScanner = async () => {
       try {
         // Préférer la caméra arrière
         const devices = await BrowserMultiFormatReader.listVideoInputDevices()
+        if (cancelled) return
         const backCamera = devices.find(d =>
           /back|rear|environment/i.test(d.label)
         ) || devices[devices.length - 1]
 
         const deviceId = backCamera?.deviceId
 
-        await reader.decodeFromVideoDevice(
+        controls = await reader.decodeFromVideoDevice(
           deviceId,
           videoRef.current,
           (result, err) => {
-            if (detectedRef.current) return
+            if (cancelled || detectedRef.current) return
             if (result) {
               const code = result.getText()
 
@@ -95,8 +96,11 @@ export default function BarcodeScanner({ onDetected, onClose }) {
             }
           }
         )
+        // Fermé pendant l'ouverture de la caméra : le nettoyage est déjà passé.
+        if (cancelled) { controls.stop(); return }
         setReady(true)
       } catch (err) {
+        if (cancelled) return
         console.error('ZXing init error:', err)
         if (err.name === 'NotAllowedError' || /permission/i.test(err.message || '')) {
           setError("Accès à la caméra refusé. Autorise la caméra dans les paramètres de ton navigateur.")
@@ -111,7 +115,8 @@ export default function BarcodeScanner({ onDetected, onClose }) {
     startScanner()
 
     return () => {
-      try { readerRef.current?.reset() } catch (e) {}
+      cancelled = true
+      controls?.stop()
     }
   }, [onDetected])
 

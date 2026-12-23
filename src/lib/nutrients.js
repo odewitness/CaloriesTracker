@@ -153,6 +153,33 @@ export function scaleFood(food, qty_g) {
   return scaled
 }
 
+// ── scaleNutrients ───────────────────────────────────────────────────────────
+// Reproportionne un item DÉJÀ en valeurs absolues (ligne de journal, ingrédient
+// de recette, item de repas type) par un facteur : macros, fibres et tous les
+// nutriments détaillés. À utiliser partout où un grammage change, pour qu'aucun
+// champ ne soit oublié (les fibres ne font pas partie de ALL_NUTRIENT_KEYS).
+// Ne touche pas à `qty_g`. null reste null pour les fibres et le détail
+// (« non renseigné » ≠ 0).
+export function scaleNutrients(item, factor) {
+  const scale = (key, digits) => parseFloat(((Number(item[key]) || 0) * factor).toFixed(digits))
+  const out = {
+    energie_kcal: scale('energie_kcal', 1),
+    proteines:    scale('proteines', 2),
+    glucides:     scale('glucides', 2),
+    lipides:      scale('lipides', 2),
+    fibres:       item.fibres != null ? scale('fibres', 2) : null,
+  }
+  for (const key of ALL_NUTRIENT_KEYS) {
+    out[key] = item[key] != null ? scale(key, 4) : null
+  }
+  return out
+}
+
+// Nombre saisi à la main : accepte la virgule, NaN si vide ou invalide.
+export function parseDecimal(value) {
+  return parseFloat(String(value ?? '').replace(',', '.'))
+}
+
 // ── Répartition des objectifs par repas ──────────────────────────────────────
 // Utilisé par : TodayPage.jsx (affichage compact par MealSection) et
 // ProfilePage.jsx (édition des objectifs par repas).

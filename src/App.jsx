@@ -27,6 +27,11 @@ import { fmt, dateLabel } from './lib/dates'
 
 const WHATSNEW_SEEN_KEY = 'whatsnew_last_seen'
 
+// Pages affichées par-dessus un onglet. Ouvertes directement (notification, lien,
+// actualisation), elles n'ont pas de route de fond : on met la page du jour.
+const OVERLAY_PATHS = ['/profile', '/calendar', '/explorer', '/whatsnew', '/mensurations', '/cycle-infos', '/social']
+const DEFAULT_BACKGROUND = { pathname: '/today', search: '', hash: '', state: null, key: 'overlay-background' }
+
 const TABS = [
   { path: '/today',    label: "Aujourd'hui", icon: HomeIcon },
   { path: '/manual',   label: 'Mes aliments', icon: PencilIcon },
@@ -236,10 +241,12 @@ function AppShell() {
   // route de fond (pattern React Router du modal avec sa propre URL) : on
   // mémorise dans le state de navigation la route affichée EN DESSOUS, pour
   // continuer à la rendre pendant que la modale est ouverte. Si l'utilisateur
-  // arrive directement sur /profil ou /calendrier (lien, rechargement), il
-  // n'y a pas de backgroundLocation → on retombe sur l'onglet par défaut,
-  // comme au chargement initial de l'app aujourd'hui.
+  // arrive directement sur une de ces pages (notification, lien,
+  // rechargement), il n'y a pas de backgroundLocation → on affiche la page du
+  // jour en dessous.
+  const openedFromTab = !!location.state?.backgroundLocation
   const backgroundLocation = location.state?.backgroundLocation
+    || (OVERLAY_PATHS.includes(location.pathname) ? DEFAULT_BACKGROUND : undefined)
   const activePath = (backgroundLocation || location).pathname
 
   // Header qui se cache au scroll vers le bas, réapparaît vers le haut (ou
@@ -290,7 +297,7 @@ function AppShell() {
 
   const goToTab = (path) => { if (activePath !== path) navigate(path) }
   const openOverlay = (path) => navigate(path, { state: { backgroundLocation: backgroundLocation || location } })
-  const closeOverlay = () => navigate(-1)
+  const closeOverlay = () => (openedFromTab ? navigate(-1) : navigate('/today', { replace: true }))
 
   // Petit point rouge sur la cloche tant que la dernière entrée du
   // changelog n'a pas été vue (comparaison de dates via localStorage).

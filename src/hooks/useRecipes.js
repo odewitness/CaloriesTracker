@@ -1,7 +1,10 @@
 import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
-import { ALL_NUTRIENT_KEYS } from '../lib/nutrients'
+import { fetchAllRows } from '../lib/fetchAllRows'
+import { sumIngredients, calcPer100g } from '../lib/recipeNutrition'
+
+export { sumIngredients, calcPer100g }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // useRecipes — charge la liste des recettes de l'utilisateur, ainsi que les
@@ -17,17 +20,21 @@ export function useRecipes() {
   const load = useCallback(async () => {
     if (!user) { setRecettes([]); setIngredientsByRecette({}); setLoading(false); return }
     setLoading(true)
-    const [{ data: recettesData }, { data: ingredientsData }] = await Promise.all([
+    const [{ data: recettesData }, ingredientsData] = await Promise.all([
       supabase
         .from('recettes')
         .select('*')
         .eq('user_id', user.id)
         .order('created_at', { ascending: false }),
       // food_name + qty_g : utile pour la recherche ET pour l'affichage inline
-      supabase
+      // (fetchAllRows : au-delà de 1000 ingrédients, une requête simple en perd).
+      fetchAllRows(() => supabase
         .from('recette_ingredients')
         .select('recette_id, food_name, qty_g')
-        .eq('user_id', user.id),
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: true })
+        .order('id', { ascending: true }),
+      ).catch(e => { console.error('useRecipes ingrédients :', e); return [] }),
     ])
     setRecettes(recettesData || [])
 
@@ -92,71 +99,42 @@ export function useRecetteDetail(recetteId) {
       .eq('user_id', user.id)
       .select()
       .single()
-    if (!error && data) setIngredients(ing => ing.map(i => i.id === ingredientId ? data : i))
-    return { data, error }
+    if (error || !data) return { data, error }
+    const next = ingredients.map(i => i.id === ingredientId ? data : i)
+    setIngredients(next)
+
+    // Les valeurs /100 g stockées sur la recette (liste, recherche, planificateur)
+    // dépendent de ses ingrédients : on les recalcule dans la foulée.
+    const poidsCru = next.reduce((s, i) => s + (parseFloat(i.qty_g) || 0), 0)
+    const totals = recetteTotals(next, Number(recette?.poids_cuit_g) || poidsCru)
+    const { data: updated, error: recetteError } = await supabase
+      .from('recettes')
+      .update({ ...totals, poids_cru_g: poidsCru || null })
+      .eq('id', recetteId)
+      .eq('user_id', user.id)
+      .select()
+      .single()
+    if (updated) setRecette(updated)
+    return { data, error: recetteError || null }
   }
 
   return { recette, ingredients, loading, refetch: load, setRecette, setIngredients, updateIngredient }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Helpers de calcul nutritionnel
-// ─────────────────────────────────────────────────────────────────────────────
-
-/**
- * Somme les nutriments de tous les ingrédients (valeurs déjà scalées au poids).
- * Retourne un objet { energie_kcal, proteines, glucides, lipides, fibres, sel,
- *                     sucres, acides_gras_satures, ...ALL_NUTRIENT_KEYS }
- */
-export function sumIngredients(ingredients) {
-  const t = {
-    energie_kcal: 0, proteines: 0, glucides: 0,
-    lipides: 0, fibres: 0, sel: 0, sucres: 0, acides_gras_satures: 0,
+// Colonnes nutritionnelles de `recettes` (/100 g) recalculées depuis les ingrédients.
+function recetteTotals(ingredients, poidsReferenceG) {
+  const per100 = calcPer100g(sumIngredients(ingredients), poidsReferenceG)
+  const out = {}
+  for (const key of ['energie_kcal', 'proteines', 'glucides', 'lipides', 'fibres', 'sel', 'sucres', 'acides_gras_satures']) {
+    out[key] = per100?.[key] ?? null
   }
-  for (const key of ALL_NUTRIENT_KEYS) t[key] = 0
-
-  for (const ing of ingredients) {
-    t.energie_kcal        += ing.energie_kcal        || 0
-    t.proteines           += ing.proteines           || 0
-    t.glucides            += ing.glucides            || 0
-    t.lipides             += ing.lipides             || 0
-    t.fibres              += ing.fibres              || 0
-    // sel, sucres et acides_gras_satures font partie de ALL_NUTRIENT_KEYS :
-    // ne pas les ajouter aussi à la main, sinon ils sont comptés deux fois.
-    for (const key of ALL_NUTRIENT_KEYS) t[key] += ing[key] || 0
-  }
-  return t
-}
-
-/**
- * Calcule les valeurs nutritionnelles pour 100 g de plat cuit.
- * poidsReferenceG = poids cuit s'il est renseigné, sinon poids cru total.
- */
-export function calcPer100g(totaux, poidsReferenceG) {
-  if (!poidsReferenceG || poidsReferenceG <= 0) return null
-  const factor = 100 / poidsReferenceG
-  const per100 = {}
-  per100.energie_kcal        = parseFloat(((totaux.energie_kcal        || 0) * factor).toFixed(1))
-  per100.proteines           = parseFloat(((totaux.proteines           || 0) * factor).toFixed(2))
-  per100.glucides            = parseFloat(((totaux.glucides            || 0) * factor).toFixed(2))
-  per100.lipides             = parseFloat(((totaux.lipides            || 0) * factor).toFixed(2))
-  per100.fibres              = parseFloat(((totaux.fibres              || 0) * factor).toFixed(2))
-  per100.sel                 = parseFloat(((totaux.sel                 || 0) * factor).toFixed(2))
-  per100.sucres              = parseFloat(((totaux.sucres              || 0) * factor).toFixed(2))
-  per100.acides_gras_satures = parseFloat(((totaux.acides_gras_satures || 0) * factor).toFixed(2))
-  for (const key of ALL_NUTRIENT_KEYS) {
-    per100[key] = totaux[key] != null ? parseFloat((totaux[key] * factor).toFixed(4)) : null
-  }
-  return per100
+  return out
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // saveRecette — crée ou met à jour une recette + remplace ses ingrédients
 // ─────────────────────────────────────────────────────────────────────────────
-export async function saveRecette({ userId, recetteId, nom, portions, poidsReferenceG, poidsCuitG, poidsCruG, tareG, categories, saisons, instructions, tempsPreparationMin, tempsCuissonMin, tempsReposMin, sourceType, sourceValeur, sourcePage, ingredients }) {
-  const totaux  = sumIngredients(ingredients)
-  const per100  = calcPer100g(totaux, poidsReferenceG)
-
+export async function saveRecette({ recetteId, nom, portions, poidsReferenceG, poidsCuitG, poidsCruG, tareG, categories, saisons, instructions, tempsPreparationMin, tempsCuissonMin, tempsReposMin, sourceType, sourceValeur, sourcePage, ingredients }) {
   const payload = {
     nom:          nom.trim(),
     portions:     portions || 1,
@@ -172,14 +150,7 @@ export async function saveRecette({ userId, recetteId, nom, portions, poidsRefer
     source_type:             sourceValeur?.trim() ? sourceType : null,
     source_valeur:           sourceValeur?.trim() || null,
     source_page:             sourceType === 'livre' ? (sourcePage || null) : null,
-    energie_kcal:         per100?.energie_kcal         ?? null,
-    proteines:            per100?.proteines            ?? null,
-    glucides:             per100?.glucides             ?? null,
-    lipides:              per100?.lipides              ?? null,
-    fibres:               per100?.fibres               ?? null,
-    sel:                  per100?.sel                  ?? null,
-    sucres:               per100?.sucres               ?? null,
-    acides_gras_satures:  per100?.acides_gras_satures  ?? null,
+    ...recetteTotals(ingredients, poidsReferenceG),
   }
   // Note : on n'écrit PAS les clés détaillées de ALL_NUTRIENT_KEYS (vitamines,
   // minéraux, sucres/AG détaillés) sur la table `recettes` — elle n'a pas ces
@@ -188,38 +159,18 @@ export async function saveRecette({ userId, recetteId, nom, portions, poidsRefer
   // RecipeDetailModal recalcule systématiquement per100 à la volée à partir
   // des ingrédients (calcPer100g(sumIngredients(ingredients), poidsRef)).
 
-  let id = recetteId
-  if (recetteId) {
-    // Mise à jour
-    const { error } = await supabase
-      .from('recettes')
-      .update(payload)
-      .eq('id', recetteId)
-      .eq('user_id', userId)
-    if (error) return { error }
-  } else {
-    // Création
-    const { data, error } = await supabase
-      .from('recettes')
-      .insert([{ ...payload, user_id: userId }])
-      .select()
-      .single()
-    if (error) return { error }
-    id = data.id
-  }
-
-  // Remplace tous les ingrédients (delete + insert)
-  await supabase.from('recette_ingredients').delete().eq('recette_id', id).eq('user_id', userId)
-
-  if (ingredients.length > 0) {
-    // Supprime les champs côté client (_tmpId, id existant, etc.) avant l'insert
-    const rows = ingredients.map(({
-      _tmpId, id: _ingId, recette_id: _rid, user_id: _uid, created_at,
-      ...ingData
-    }) => ({ ...ingData, recette_id: id, user_id: userId }))
-    const { error } = await supabase.from('recette_ingredients').insert(rows)
-    if (error) return { error }
-  }
-
+  // Recette + ingrédients dans UNE transaction côté base (voir
+  // supabase/sql/enregistrer_recette_setup.sql) : une coupure réseau ne peut
+  // plus laisser une recette sans ingrédients.
+  const rows = ingredients.map(({
+    _tmpId, id: _ingId, recette_id: _rid, user_id: _uid, created_at,
+    ...ingData
+  }) => ingData)
+  const { data: id, error } = await supabase.rpc('enregistrer_recette', {
+    p_recette_id: recetteId || null,
+    p_recette: payload,
+    p_ingredients: rows,
+  })
+  if (error) return { error }
   return { id, error: null }
 }

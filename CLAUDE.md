@@ -6,6 +6,7 @@ App personnelle de suivi calorique. React 18 + Vite, backend Supabase, déployé
 
 - `npm run dev` — serveur de dev local
 - `npm run build` — build de prod. **Erreur connue et sans gravité** : `Dynamic require of "workbox-build" is not supported` (vite-plugin-pwa). Elle existait déjà avant tout refactor, elle ne bloque pas le build Netlify (confirmé en prod) — ignorer cette erreur précise, ne pas essayer de la "corriger" sans que ce soit explicitement demandé.
+- `npm test` — tests des calculs nutritionnels (Vitest, `src/**/*.test.js`). À lancer après toute modification d'un calcul.
 - Ne pas lancer de serveur de dev ni de tests navigateur automatisés (chromium-cli, Playwright, etc.) : l'utilisateur teste lui-même manuellement sur `http://localhost:5173`. Se limiter à `npm run build` pour vérifier que ça compile, puis laisser l'utilisateur valider le comportement.
 
 ## Environnement

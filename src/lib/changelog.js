@@ -8,6 +8,21 @@
 export const CHANGELOG = [
   {
     date: '2026-12-23',
+    title: 'Des calculs plus justes',
+    description: "Quand tu changes un grammage dans ta journée, les fibres suivent maintenant. Quand tu ajoutes un repas type pour 2 portions, les calories doublent bien aussi. Tu peux effacer un grammage dans un repas type sans perdre ses valeurs, et ajuster une recette que tu as pesée cuite sans fausser le total.",
+  },
+  {
+    date: '2026-12-23',
+    title: 'Planificateur : vitamines et fournée',
+    description: "Le planificateur tient enfin compte des vitamines et minéraux de tes recettes avant de te proposer des compléments. Et quand tu remplaces ou retires un plan, ce que tu as ajouté toi-même à « Ma fournée » reste en place.",
+  },
+  {
+    date: '2026-12-23',
+    title: 'Petits bugs corrigés',
+    description: "Si tu laisses l'app ouverte la nuit, elle passe au nouveau jour quand tu y reviens. La caméra s'éteint quand tu fermes le scanner. Dans les mensurations, changer de date n'emporte plus les chiffres du jour précédent. Et une notification d'amie ouvre bien la page Amies.",
+  },
+  {
+    date: '2026-12-23',
     title: 'Sucres et sel de tes recettes corrigés',
     description: "Les sucres, le sel et les graisses saturées de tes recettes étaient comptés deux fois. C'est corrigé : quand tu ajoutes une recette à ta journée, ces valeurs sont maintenant justes.",
   },

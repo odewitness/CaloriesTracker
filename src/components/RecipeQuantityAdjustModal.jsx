@@ -3,8 +3,7 @@ import { X, Check } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
 import { useBackButton } from '../hooks/useBackButton'
-import { sumIngredients, calcPer100g } from '../hooks/useRecipes'
-import { ALL_NUTRIENT_KEYS } from '../lib/nutrients'
+import { sumIngredients, calcPer100g, recipeReferenceWeight, scaleRecipeIngredients } from '../lib/recipeNutrition'
 import Loader from './Loader'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -17,6 +16,8 @@ import Loader from './Loader'
 //
 // Props :
 //   recetteId, recetteNom
+//   recette     — porte poids_cuit_g / poids_cru_g : `currentQtyG` est en poids
+//                 cuit quand la recette est pesée cuite
 //   currentQtyG — grammage actuellement affiché dans FoodPicker, sert de
 //                 point de départ pour mettre les ingrédients à l'échelle
 //   onApply(newQtyG, newPer100, ingredientsSnapshot) — ingredientsSnapshot =
@@ -24,11 +25,10 @@ import Loader from './Loader'
 //                 grammage avant correction pour chaque ingrédient
 //   onClose()
 // ─────────────────────────────────────────────────────────────────────────────
-export default function RecipeQuantityAdjustModal({ recetteId, recetteNom, currentQtyG, onApply, onClose }) {
+export default function RecipeQuantityAdjustModal({ recetteId, recetteNom, recette, currentQtyG, onApply, onClose }) {
   useBackButton(onClose)
   const { user } = useAuth()
   const [ingredients, setIngredients] = useState(null) // null = chargement
-  const [poidsRef, setPoidsRef] = useState(0)
   const [overrides, setOverrides] = useState({})
   const [editingId, setEditingId] = useState(null)
 
@@ -41,42 +41,15 @@ export default function RecipeQuantityAdjustModal({ recetteId, recetteNom, curre
         .eq('recette_id', recetteId)
         .eq('user_id', user.id)
       if (cancelled) return
-      const list = data || []
-      setIngredients(list)
-      setPoidsRef(list.reduce((s, i) => s + (parseFloat(i.qty_g) || 0), 0))
+      setIngredients(data || [])
     })()
     return () => { cancelled = true }
   }, [recetteId, user.id])
 
-  const baseFactor = (ingredients && poidsRef > 0) ? (currentQtyG / poidsRef) : 1
-
-  const scaledIngredients = useMemo(() => {
-    if (!ingredients) return []
-    return ingredients.map(i => {
-      const baseQty = (i.qty_g || 0) * baseFactor
-      const override = overrides[i.id]
-      const adjustFactor = (override != null && baseQty) ? override / baseQty : 1
-      const totalFactor = baseFactor * adjustFactor
-      const s = {
-        id:           i.id,
-        food_name:    i.food_name,
-        qty_g:        baseQty * adjustFactor,
-        qty_g_base:   baseQty,
-        energie_kcal: (i.energie_kcal || 0) * totalFactor,
-        proteines:    (i.proteines    || 0) * totalFactor,
-        glucides:     (i.glucides     || 0) * totalFactor,
-        lipides:      (i.lipides      || 0) * totalFactor,
-        fibres:       (i.fibres       || 0) * totalFactor,
-        sel:                 (i.sel                 || 0) * totalFactor,
-        sucres:              (i.sucres              || 0) * totalFactor,
-        acides_gras_satures: (i.acides_gras_satures || 0) * totalFactor,
-      }
-      for (const key of ALL_NUTRIENT_KEYS) {
-        s[key] = i[key] != null ? i[key] * totalFactor : null
-      }
-      return s
-    })
-  }, [ingredients, baseFactor, overrides])
+  const { items: scaledIngredients, totalQtyG } = useMemo(() => {
+    const list = ingredients || []
+    return scaleRecipeIngredients(list, recipeReferenceWeight(recette, list), currentQtyG, overrides)
+  }, [ingredients, recette, currentQtyG, overrides])
 
   const commitOverride = (id, rawValue) => {
     setEditingId(null)
@@ -85,7 +58,6 @@ export default function RecipeQuantityAdjustModal({ recetteId, recetteNom, curre
     setOverrides(prev => ({ ...prev, [id]: val }))
   }
 
-  const totalQtyG = scaledIngredients.reduce((s, i) => s + (i.qty_g || 0), 0)
   const totalKcal = scaledIngredients.reduce((s, i) => s + (i.energie_kcal || 0), 0)
 
   const confirm = () => {

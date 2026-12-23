@@ -1,6 +1,33 @@
 import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
+import { batchRefsFromPlannedRows } from '../lib/mealPlannerApply'
+
+// Enlève de Ma fournée ce qu'un plan y avait versé, et les étapes de cuisine de
+// ces recettes. Ce qui a été ajouté à la main reste en place.
+//   batchIds — lignes créées par le plan (mémorisées à l'application) ; si
+//              inconnu, on se rabat sur les recettes / repas types de `rows`
+//              (lignes repas_planifies du plan retiré).
+export async function removePlanFromBatch({ userId, semaine, batchIds, rows }) {
+  const del = (column, values) => (values.length
+    ? supabase.from('batch_cooking_items').delete()
+      .eq('user_id', userId).eq('semaine', semaine).in(column, values).select('recette_id')
+    : Promise.resolve({ data: [], error: null }))
+
+  let results
+  if (Array.isArray(batchIds)) {
+    results = [await del('id', batchIds)]
+  } else {
+    const { recetteIds, repasTypeIds } = batchRefsFromPlannedRows(rows)
+    results = await Promise.all([del('recette_id', recetteIds), del('repas_type_id', repasTypeIds)])
+  }
+  const error = results.find(r => r.error)?.error || null
+  const removed = [...new Set(results.flatMap(r => r.data || []).map(r => r.recette_id).filter(Boolean))]
+  if (!removed.length) return { error }
+  const { error: stepsError } = await supabase.from('batch_cooking_steps').delete()
+    .eq('user_id', userId).eq('semaine', semaine).in('recette_id', removed)
+  return { error: error || stepsError }
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // useBatchCooking — page « Ma fournée » (roadmap §M9). Check-list des recettes
@@ -41,7 +68,7 @@ export function useBatchCooking(semaine) {
   // laissées telles quelles (upsert ON CONFLICT DO NOTHING — `fait` et
   // `portions` non écrasés).
   const addSources = useCallback(async (sources, { portionsById } = {}) => {
-    if (!user || !semaine || !sources?.length) return { error: null, added: 0 }
+    if (!user || !semaine || !sources?.length) return { error: null, added: 0, ids: [] }
     const seen = new Set()
     const rows = sources
       .map(s => {
@@ -60,11 +87,11 @@ export function useBatchCooking(semaine) {
         seen.add(`${r._kind}:${r._id}`)
         return true
       })
-    if (!rows.length) return { error: null, added: 0 }
+    if (!rows.length) return { error: null, added: 0, ids: [] }
 
     // Deux upserts : ON CONFLICT ne cible qu'une contrainte à la fois.
     const insert = async (subset, onConflict) => {
-      if (!subset.length) return { added: 0, error: null }
+      if (!subset.length) return { added: 0, ids: [], error: null }
       const { data, error } = await supabase
         .from('batch_cooking_items')
         .upsert(
@@ -76,14 +103,14 @@ export function useBatchCooking(semaine) {
           { onConflict, ignoreDuplicates: true },
         )
         .select()
-      return { added: (data || []).length, error }
+      return { added: (data || []).length, ids: (data || []).map(r => r.id), error }
     }
     const rec = await insert(rows.filter(r => r._kind === 'recette'), 'user_id,semaine,recette_id')
-    if (rec.error) return { error: rec.error, added: 0 }
+    if (rec.error) return { error: rec.error, added: 0, ids: [] }
     const tpl = await insert(rows.filter(r => r._kind === 'repas_type'), 'user_id,semaine,repas_type_id')
-    if (tpl.error) { await load(); return { error: tpl.error, added: rec.added } }
+    if (tpl.error) { await load(); return { error: tpl.error, added: rec.added, ids: rec.ids } }
     await load()
-    return { error: null, added: rec.added + tpl.added }
+    return { error: null, added: rec.added + tpl.added, ids: [...rec.ids, ...tpl.ids] }
   }, [user, semaine, load])
 
   const toggleFait = useCallback(async (id, fait) => {

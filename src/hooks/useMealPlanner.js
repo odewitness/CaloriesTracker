@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
-import { useRecipes, sumIngredients, calcPer100g } from './useRecipes'
+import { useRecipes } from './useRecipes'
+import { sumIngredients, calcPer100g, recipeReferenceWeight } from '../lib/recipeNutrition'
+import { fetchAllRows } from '../lib/fetchAllRows'
 import { useMealTemplatesList } from './useMealTemplates'
 import { useFavorites } from './useFavorites'
 import { useSettings } from './useSettings'
@@ -11,6 +13,7 @@ import { getCurrentSeason } from '../lib/seasons'
 import {
   buildMealPlan, defaultMealConfig, buildVivier, recomputePlanAggregates,
   recipePortionMacros, templateServingMacros, scaleMacros,
+  MICRO_COLUMN_KEYS,
 } from '../lib/mealPlanner'
 import { planToPlannedRows, addDaysStr } from '../lib/mealPlannerApply'
 
@@ -95,6 +98,43 @@ function distributePinned(mealConfig, pinnedIds, entityById) {
 // cooking (« je cuisine ce plat une fois pour toute la semaine »).
 export const MAX_MANUAL_PORTIONS = 6
 
+// Vitamines et minéraux /100 g de chaque recette, calculés depuis ses
+// ingrédients. En cas d'erreur réseau, le plan se fait sans eux.
+function useRecipeMicros(userId, recettes) {
+  const [state, setState] = useState({ microsByRecette: {}, source: null })
+
+  useEffect(() => {
+    if (!userId) return
+    let cancelled = false
+    fetchAllRows(() => supabase
+      .from('recette_ingredients')
+      .select(['recette_id', 'qty_g', ...MICRO_COLUMN_KEYS].join(', '))
+      .eq('user_id', userId)
+      .order('id', { ascending: true }))
+      .then(rows => {
+        if (cancelled) return
+        const byRecette = {}
+        for (const row of rows) (byRecette[row.recette_id] = byRecette[row.recette_id] || []).push(row)
+        const microsByRecette = {}
+        for (const r of recettes) {
+          const ings = byRecette[r.id] || []
+          const per100 = calcPer100g(sumIngredients(ings), recipeReferenceWeight(r, ings))
+          if (per100) microsByRecette[r.id] = Object.fromEntries(MICRO_COLUMN_KEYS.map(k => [k, per100[k]]))
+        }
+        setState({ microsByRecette, source: recettes })
+      })
+      .catch(e => {
+        console.error('[planificateur] vitamines des recettes :', e)
+        if (!cancelled) setState({ microsByRecette: {}, source: recettes })
+      })
+    return () => { cancelled = true }
+  }, [userId, recettes])
+
+  // Prêt seulement quand le résultat correspond à la liste de recettes actuelle
+  // (vide au premier rendu, puis chargée).
+  return { microsByRecette: state.microsByRecette, loading: !!userId && state.source !== recettes }
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 export function useMealPlanner({ defaultStartDate } = {}) {
   const { user } = useAuth()
@@ -103,7 +143,15 @@ export function useMealPlanner({ defaultStartDate } = {}) {
   const { favorites, loading: loadingFav } = useFavorites()
   const { settings, loading: loadingSettings } = useSettings()
 
-  const dataLoading = loadingRecipes || loadingTemplates || loadingFav || loadingSettings
+  const { microsByRecette, loading: loadingMicros } = useRecipeMicros(user?.id, recettes)
+  // La table `recettes` ne stocke que les macros : sans cet enrichissement, le
+  // plan compte 0 vitamine et 0 minéral pour chaque recette.
+  const recettesWithMicros = useMemo(
+    () => recettes.map(r => ({ ...r, ...microsByRecette[r.id] })),
+    [recettes, microsByRecette],
+  )
+
+  const dataLoading = loadingMicros || loadingRecipes || loadingTemplates || loadingFav || loadingSettings
 
   const globalEnabled = useMemo(
     () => ({ ...MEAL_ENABLED_DEFAULTS, ...(settings?.meal_enabled || {}) }),
@@ -302,7 +350,7 @@ export function useMealPlanner({ defaultStartDate } = {}) {
       people: config.people,
       season: config.season,
       mealConfig: effectiveMealConfig,
-      recettes,
+      recettes: recettesWithMicros,
       repasTypes,
       favorites,
       mealTargets,
@@ -316,7 +364,7 @@ export function useMealPlanner({ defaultStartDate } = {}) {
       options: { seasonMode: config.seasonMode, seed, strictness: config.macroStrictness, randomMode: config.randomMode === true },
       locked,
     })
-  }, [config, effectiveMealConfig, mealTargets, recettes, repasTypes, favorites, settings, plan, lockedKeys])
+  }, [config, effectiveMealConfig, mealTargets, recettesWithMicros, repasTypes, favorites, settings, plan, lockedKeys])
 
   const runGenerate = useCallback((baseSeed) => {
     setGenerating(true)
@@ -460,7 +508,9 @@ export function useMealPlanner({ defaultStartDate } = {}) {
   // conflictStrategy : 'skip' (défaut) ne planifie pas un créneau
   // date+repas déjà occupé ; 'add' insère quand même à côté. On ne supprime
   // et on n'écrase jamais rien.
-  const applyToCalendar = useCallback(async ({ startDateStr, conflictStrategy = 'skip' }) => {
+  // `replaceGroupId` : plan qu'on est en train de remplacer. Ses créneaux ne
+  // comptent pas comme occupés, car l'appelant ne le retire qu'APRÈS cet insert.
+  const applyToCalendar = useCallback(async ({ startDateStr, conflictStrategy = 'skip', replaceGroupId = null }) => {
     if (!plan || !user?.id) return { error: 'no-plan' }
 
     const recetteIds = new Set()
@@ -476,7 +526,7 @@ export function useMealPlanner({ defaultStartDate } = {}) {
         ? supabase.from('recette_ingredients').select('*').in('recette_id', [...recetteIds]).eq('user_id', user.id)
         : Promise.resolve({ data: [] }),
       supabase.from('jours_exclus').select('date').eq('user_id', user.id).gte('date', startDateStr).lte('date', lastDateStr),
-      supabase.from('repas_planifies').select('date, meal').eq('user_id', user.id).gte('date', startDateStr).lte('date', lastDateStr),
+      supabase.from('repas_planifies').select('date, meal, recurrence_group_id').eq('user_id', user.id).gte('date', startDateStr).lte('date', lastDateStr),
     ])
 
     const ingredientsByRecetteId = {}
@@ -484,7 +534,9 @@ export function useMealPlanner({ defaultStartDate } = {}) {
       (ingredientsByRecetteId[r.recette_id] = ingredientsByRecetteId[r.recette_id] || []).push(r)
     }
     const excludedDates = new Set((exclRows || []).map(r => r.date))
-    const occupied = new Set((existRows || []).map(r => `${r.date}|${r.meal}`))
+    const occupied = new Set((existRows || [])
+      .filter(r => !replaceGroupId || r.recurrence_group_id !== replaceGroupId)
+      .map(r => `${r.date}|${r.meal}`))
 
     const recettesById = Object.fromEntries(recettes.map(r => [r.id, r]))
     const templatesById = Object.fromEntries(repasTypes.map(t => [t.id, t]))
@@ -540,15 +592,17 @@ export function useMealPlanner({ defaultStartDate } = {}) {
   }, [plan, user?.id, recettes, repasTypes, globalEnabled])
 
   // Retire d'un coup toutes les lignes d'un plan appliqué (même
-  // recurrence_group_id).
+  // recurrence_group_id). Renvoie les lignes retirées : elles servent à savoir
+  // quoi enlever de Ma fournée (removePlanFromBatch).
   const removePlan = useCallback(async (groupId) => {
     if (!groupId || !user?.id) return { error: 'no-group' }
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('repas_planifies')
       .delete()
       .eq('recurrence_group_id', groupId)
       .eq('user_id', user.id)
-    return { error }
+      .select('items, source_type, source_id')
+    return { error, rows: data || [] }
   }, [user?.id])
 
   return {

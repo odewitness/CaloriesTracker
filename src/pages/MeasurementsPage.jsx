@@ -43,6 +43,12 @@ function emptyForm(date) {
   return f
 }
 
+function formFromEntry(entry) {
+  const f = { date: entry.date, poids_kg: entry.poids_kg ?? '' }
+  for (const { key } of MEASURE_FIELDS) f[key] = entry[key] ?? ''
+  return f
+}
+
 function MeasureInput({ label, value, onChange }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -159,14 +165,16 @@ export default function MeasurementsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entries])
 
-  // Précharge le relevé existant quand la date sélectionnée en a un déjà
+  // Précharge le relevé existant quand la date sélectionnée en a un déjà. Sinon,
+  // vide le formulaire si on vient de changer de date : les chiffres affichés
+  // sont ceux d'un autre jour.
+  const formDateRef = useRef(form.date)
   useEffect(() => {
+    const dateChanged = formDateRef.current !== form.date
+    formDateRef.current = form.date
     const existing = entries.find(e => e.date === form.date)
-    if (existing) {
-      const next = { date: form.date, poids_kg: existing.poids_kg ?? '' }
-      for (const { key } of MEASURE_FIELDS) next[key] = existing[key] ?? ''
-      setForm(next)
-    }
+    if (existing) setForm(formFromEntry(existing))
+    else if (dateChanged) setForm(emptyForm(form.date))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form.date, entries.length])
 
@@ -183,7 +191,7 @@ export default function MeasurementsPage() {
   }
 
   const handleEdit = (entry) => {
-    setForm(emptyForm(entry.date))
+    setForm(formFromEntry(entry))
     formTopRef.current?.scrollIntoView({ behavior: 'smooth' })
   }
 

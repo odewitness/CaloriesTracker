@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
 import { bumpFavoriteUsage } from './useFavorites'
@@ -8,7 +8,14 @@ export function useJournal(date) {
   const [entries, setEntries] = useState([])
   const [loading, setLoading] = useState(true)
 
+  // Seule la dernière lecture demandée compte : en changeant de jour vite, une
+  // réponse en retard afficherait les aliments d'un autre jour.
+  const requestRef = useRef(0)
+  const dateRef = useRef(date)
+  dateRef.current = date
+
   const fetchEntries = useCallback(async () => {
+    const request = ++requestRef.current
     if (!date || !user?.id) { setEntries([]); setLoading(false); return }
     setLoading(true)
     const { data } = await supabase
@@ -17,6 +24,7 @@ export function useJournal(date) {
       .eq('date', date)
       .eq('user_id', user.id)
       .order('created_at', { ascending: true })
+    if (request !== requestRef.current) return
     setEntries(data || [])
     setLoading(false)
   }, [date, user?.id])
@@ -31,7 +39,7 @@ export function useJournal(date) {
       .select()
       .single()
     if (!error && data) {
-      setEntries(e => [...e, data])
+      if (data.date === dateRef.current) setEntries(e => [...e, data])
       // Non bloquant : ne doit jamais retarder ni faire échouer l'ajout au journal.
       bumpFavoriteUsage(user.id, data)
     }
@@ -39,8 +47,9 @@ export function useJournal(date) {
   }
 
   const deleteEntry = async (id) => {
-    await supabase.from('journal').delete().eq('id', id).eq('user_id', user.id)
-    setEntries(e => e.filter(x => x.id !== id))
+    const { error } = await supabase.from('journal').delete().eq('id', id).eq('user_id', user.id)
+    if (!error) setEntries(e => e.filter(x => x.id !== id))
+    return { error }
   }
 
   const updateEntry = async (id, patch) => {

@@ -501,12 +501,12 @@ function foodKey(f) {
 // dans ces nutriments — dans la limite des calories qu'il reste à la journée.
 // Pas d'optimisation globale : c'est une passe locale, jour par jour.
 const MAX_MICRO_ADDONS_PER_DAY = 2
-const MICRO_COLUMN_KEYS = [...new Set(CLAIM_MICRO_FIELDS.flatMap(f => f.sumKeys || [f.key]))]
+export const MICRO_COLUMN_KEYS = [...new Set(CLAIM_MICRO_FIELDS.flatMap(f => f.sumKeys || [f.key]))]
 const MICRO_FIELD_KEYS = new Set(CLAIM_MICRO_FIELDS.map(f => f.key))
 
 // Ajoute à `acc` (indexé par clé de colonne brute, valeurs ABSOLUES) les
 // vitamines / minéraux apportés par un item de repas du plan.
-function addMicroContribution(acc, item, { recettesById, templatesById }) {
+export function addMicroContribution(acc, item, { recettesById, templatesById }) {
   if (item.kind === 'ajout') {
     const f = (item.qty_g || 0) / 100
     const src = item.food || {}
@@ -539,7 +539,7 @@ function addMicroContribution(acc, item, { recettesById, templatesById }) {
 // Répartit 0..MAX_MICRO_ADDONS_PER_DAY favoris sur les repas non verrouillés du
 // jour pour combler les manques micro. Mute `usedAddonKeys` et les `items` /
 // `totals` / `score` des repas hôtes. Retourne les items ajoutés.
-function fillDayMicros(dayMicros, hostMeals, foods, settings, rng, usedAddonKeys, remainKcal) {
+export function fillDayMicros(dayMicros, hostMeals, foods, settings, rng, usedAddonKeys, remainKcal) {
   const out = []
   let budget = remainKcal
   if (!hostMeals.length || budget <= MIN_RESIDUAL_KCAL || !foods.length) return out
@@ -587,7 +587,7 @@ function fillDayMicros(dayMicros, hostMeals, foods, settings, rng, usedAddonKeys
       budget = Math.max(0, budget - macros.kcal)
       for (const k of MICRO_COLUMN_KEYS) {
         const v = food[k]
-        if (v != null) micros[k] = Math.max(0, (micros[k] || 0) - Number(v) * factor)
+        if (v != null) micros[k] = (micros[k] || 0) + Number(v) * factor
       }
       out.push(item)
       placed = true

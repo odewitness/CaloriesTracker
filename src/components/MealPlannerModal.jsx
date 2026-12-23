@@ -4,11 +4,11 @@ import { useBackButton } from '../hooks/useBackButton'
 import { useMealPlanner, MAX_MANUAL_PORTIONS } from '../hooks/useMealPlanner'
 import { useMealPlans } from '../hooks/useMealPlans'
 import { useShoppingLists, useShoppingListItems } from '../hooks/useShoppingLists'
-import { useBatchCooking } from '../hooks/useBatchCooking'
-import { useBatchCookingSteps } from '../hooks/useBatchCookingSteps'
+import { useBatchCooking, removePlanFromBatch } from '../hooks/useBatchCooking'
+import { useAuth } from '../lib/AuthContext'
 import { useToast } from '../lib/toast'
 import { deviationLevel, batchSummary, slotGroupKey, MACRO_STRICTNESS_LEVELS, MACRO_STRICTNESS_LABELS } from '../lib/mealPlanner'
-import { addDaysStr, stashAppliedPlan, removeAppliedPlan } from '../lib/mealPlannerApply'
+import { addDaysStr, stashAppliedPlan, readAppliedPlans, removeAppliedPlan } from '../lib/mealPlannerApply'
 import { mondayOf } from '../lib/dates'
 import { SEASONS, getSeasonIcon } from '../lib/seasons'
 import { RECIPE_CATEGORIES } from '../lib/recipeCategories'
@@ -1186,11 +1186,20 @@ export default function MealPlannerModal({ onClose, onApplied, defaultStartDate,
 
   // Fournée de la semaine du 1er jour du plan (les recettes / repas types du
   // plan appliqué y sont versés).
-  const { addSources: addBatchSources, clearAll: clearBatchForWeek } = useBatchCooking(mondayOf(planner.config.startDateStr))
-  // Plan de cuisine de cette même semaine : indexé sur `semaine` comme la
-  // fournée, indépendamment du plan → à vider avec elle (sinon il référence
-  // des recettes qui ne sont plus dans la fournée).
-  const { clear: clearCookingStepsForWeek } = useBatchCookingSteps(mondayOf(planner.config.startDateStr))
+  const { user } = useAuth()
+  const batchWeek = mondayOf(planner.config.startDateStr)
+  const { addSources: addBatchSources, refetch: refetchBatch } = useBatchCooking(batchWeek)
+  // Retire un plan du calendrier, puis ce qu'il avait versé dans Ma fournée.
+  const removePlanEverywhere = async (groupId) => {
+    const batchIds = readAppliedPlans().find(p => p.groupId === groupId)?.batchIds
+    const { error, rows } = await planner.removePlan(groupId)
+    if (error) return { error }
+    removeAppliedPlan(groupId)
+    const { error: batchError } = await removePlanFromBatch({ userId: user.id, semaine: batchWeek, batchIds, rows })
+    if (batchError) console.error('[planificateur] nettoyage de Ma fournée :', batchError)
+    refetchBatch()
+    return { error: null }
+  }
 
   // Liste de courses cible (la plus récente par défaut).
   const { listes: shoppingLists, createListe } = useShoppingLists()
@@ -1299,7 +1308,7 @@ export default function MealPlannerModal({ onClose, onApplied, defaultStartDate,
       .map(b => ({ id: b.id, nom: b.nom, portions: b.portionsNeeded, kind: b.kind }))
     if (!list.length) { if (!silent) toast('Rien à envoyer'); return { added: 0 } }
     setBatchState('busy')
-    const { error, added } = await addBatchSources(list)
+    const { error, added, ids } = await addBatchSources(list)
     if (error) {
       setBatchState('idle')
       if (!silent) toast('Erreur à l’envoi vers Ma fournée')
@@ -1307,25 +1316,25 @@ export default function MealPlannerModal({ onClose, onApplied, defaultStartDate,
     }
     setBatchState('done')
     if (!silent) toast(added ? `✓ ${added} ajouté${added > 1 ? 's' : ''} à Ma fournée` : 'Déjà dans Ma fournée')
-    return { added }
+    return { added, ids }
   }
 
   const handleApply = async ({ startDateStr, conflictStrategy }) => {
     setApplying(true)
     const replacing = !!replaceGroupId && startDateStr === replaceStartDate
+    // Le nouveau plan est enregistré AVANT de retirer l'ancien : si
+    // l'enregistrement échoue, l'ancien est toujours là.
+    const res = await planner.applyToCalendar({
+      startDateStr, conflictStrategy, replaceGroupId: replacing ? replaceGroupId : null,
+    })
+    if (res.error) { setApplying(false); toast('Erreur à l\'enregistrement'); return }
+    if (res.inserted === 0) { setApplying(false); toast('Rien à ajouter (créneaux occupés ou jours exclus)'); return }
+    let oldPlanKept = false
     if (replacing) {
-      await planner.removePlan(replaceGroupId)
-      removeAppliedPlan(replaceGroupId)
-      // La fournée et le plan de cuisine ne sont pas liés par clé étrangère au
-      // plan : sans ce nettoyage, régénérer le plan de la semaine laisse
-      // l'ancienne fournée à côté de celle qu'on revient (silencieusement) de
-      // verser ensuite, et un plan de cuisine référençant des recettes disparues.
-      await Promise.all([clearBatchForWeek(), clearCookingStepsForWeek()])
+      const { error } = await removePlanEverywhere(replaceGroupId)
+      oldPlanKept = !!error
     }
-    const res = await planner.applyToCalendar({ startDateStr, conflictStrategy })
     setApplying(false)
-    if (res.error) { toast('Erreur à l\'enregistrement'); return }
-    if (res.inserted === 0) { toast('Rien à ajouter (créneaux occupés ou jours exclus)'); return }
     setApplyResult(res)
     setShoppingState('idle')
 
@@ -1340,19 +1349,21 @@ export default function MealPlannerModal({ onClose, onApplied, defaultStartDate,
       updatePlan(planId, { config: planner.config, plan: planner.plan })
     }
 
-    if (res.groupId) {
-      stashAppliedPlan({
-        groupId: res.groupId,
-        startDateStr,
-        days: planner.plan?.days.length || 0,
-        savedPlanId: planId || null,
-        appliedAt: Date.now(),
-      })
+    const applied = {
+      groupId: res.groupId,
+      startDateStr,
+      days: planner.plan?.days.length || 0,
+      savedPlanId: planId || null,
+      appliedAt: Date.now(),
     }
+    stashAppliedPlan(applied)
     // Verse aussi les recettes du plan dans « Ma fournée » (check-list de
     // batch cooking), silencieusement — un seul toast récapitulatif.
     const b = await addPlanRecipesToBatch({ silent: true })
-    toast(
+    // Lignes de fournée créées par ce plan : seules celles-là partiront avec lui.
+    if (b && !b.error) stashAppliedPlan({ ...applied, batchIds: b.ids || [] })
+    if (oldPlanKept) toast('Nouveau plan ajouté, mais l’ancien n’a pas pu être retiré')
+    else toast(
       `✓ ${res.inserted} repas ajoutés`
       + (b?.added ? ` · ${b.added} recette${b.added > 1 ? 's' : ''} dans Ma fournée` : ''),
     )
@@ -1390,11 +1401,9 @@ export default function MealPlannerModal({ onClose, onApplied, defaultStartDate,
   const handleRemovePlan = async () => {
     if (!applyResult?.groupId) return
     setRemoving(true)
-    const { error } = await planner.removePlan(applyResult.groupId)
-    if (!error) await Promise.all([clearBatchForWeek(), clearCookingStepsForWeek()])
+    const { error } = await removePlanEverywhere(applyResult.groupId)
     setRemoving(false)
     if (error) { toast('Erreur au retrait'); return }
-    removeAppliedPlan(applyResult.groupId)
     resetApply()
     toast('Plan retiré du calendrier')
     onApplied?.()

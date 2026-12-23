@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react'
 import { Pencil, Trash2, Check, X } from 'lucide-react'
-import { ALL_NUTRIENT_KEYS } from '../lib/nutrients'
+import { scaleNutrients, parseDecimal } from '../lib/nutrients'
 import { useBackButton } from '../hooks/useBackButton'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -36,29 +36,33 @@ function EditForm({ entry, onSave, onCancel }) {
 
   const handleQtyChange = (val) => {
     setQty(val)
-    const newQty = parseFloat(val)
+    const newQty = parseDecimal(val)
     if (!newQty || newQty <= 0 || !entry.qty_g) return
-    const f = newQty / entry.qty_g
-    setKcal(parseFloat((entry.energie_kcal * f).toFixed(1)))
-    setProt(parseFloat((entry.proteines * f).toFixed(2)))
-    setGluc(parseFloat((entry.glucides * f).toFixed(2)))
-    setLip(parseFloat((entry.lipides * f).toFixed(2)))
-    const next = {}
-    for (const key of ALL_NUTRIENT_KEYS) {
-      const raw = entry[key]
-      next[key] = raw != null ? parseFloat((raw * f).toFixed(4)) : null
-    }
-    extraRef.current = next
+    // Fibres et nutriments détaillés n'ont pas de champ à l'écran : ils sont
+    // gardés à part et enregistrés avec le reste.
+    const { energie_kcal, proteines, glucides, lipides, ...extra } = scaleNutrients(entry, newQty / entry.qty_g)
+    setKcal(energie_kcal)
+    setProt(proteines)
+    setGluc(glucides)
+    setLip(lipides)
+    extraRef.current = extra
   }
 
-  const save = () => onSave({
-    qty_g: parseFloat(qty) || 0,
-    energie_kcal: parseFloat(kcal) || 0,
-    proteines: parseFloat(prot) || 0,
-    glucides: parseFloat(gluc) || 0,
-    lipides: parseFloat(lip) || 0,
-    ...extraRef.current,
-  })
+  // Grammage vide ou à 0 : enregistrer donnerait « 0 g » avec les calories de
+  // l'ancien grammage.
+  const qtyInvalid = !(parseDecimal(qty) > 0) && entry.qty_g > 0
+
+  const save = () => {
+    if (qtyInvalid) return
+    onSave({
+      ...extraRef.current,
+      qty_g: parseDecimal(qty) || 0,
+      energie_kcal: parseDecimal(kcal) || 0,
+      proteines: parseDecimal(prot) || 0,
+      glucides: parseDecimal(gluc) || 0,
+      lipides: parseDecimal(lip) || 0,
+    })
+  }
 
   const field = (label, val, set, color) => (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3 }}>
@@ -82,7 +86,7 @@ function EditForm({ entry, onSave, onCancel }) {
         {field('Lip.', lip, setLip, 'var(--coral)')}
       </div>
       <div style={{ display: 'flex', gap: 8 }}>
-        <button onClick={save} style={{ flex: 1, background: 'var(--green)', color: 'white', borderRadius: 8, padding: '8px 0', fontSize: 13, fontWeight: 700, fontFamily: 'var(--font)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}>
+        <button onClick={save} disabled={qtyInvalid} style={{ opacity: qtyInvalid ? 0.5 : 1, flex: 1, background: 'var(--green)', color: 'white', borderRadius: 8, padding: '8px 0', fontSize: 13, fontWeight: 700, fontFamily: 'var(--font)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}>
           <Check size={14} /> Sauvegarder
         </button>
         <button onClick={onCancel} style={{ flex: 1, background: 'var(--border)', color: 'var(--text-muted)', borderRadius: 8, padding: '8px 0', fontSize: 13, fontWeight: 600, fontFamily: 'var(--font)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}>

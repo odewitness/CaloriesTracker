@@ -121,7 +121,8 @@ export default function ProfilePage() {
   const saveGoals = async () => {
     const patch = {}
     for (const k of GOAL_FIELDS) patch[k] = goals[k]
-    await updateSettings(patch)
+    const { error } = await updateSettings(patch)
+    if (error) { toast('Erreur, objectifs non enregistrés'); return }
     setGoalsDirty(false)
     toast('✓ Objectifs sauvegardés !')
   }

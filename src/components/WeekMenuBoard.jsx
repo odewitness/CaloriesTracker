@@ -1,12 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, CornerUpLeft, Plus, Check, Trash2, Wand2, ChefHat, Pencil, MoreVertical } from 'lucide-react'
 import { useAuth } from '../lib/AuthContext'
-import { supabase } from '../lib/supabase'
 import { useToast } from '../lib/toast'
 import { MEALS_ORDER, computeTotals } from '../lib/nutrients'
 import { deviationLevel } from '../lib/mealPlanner'
 import { deletePlannedMeal, deletePlannedMeals } from '../hooks/usePlannedMeals'
-import { useBatchCooking } from '../hooks/useBatchCooking'
+import { useBatchCooking, removePlanFromBatch } from '../hooks/useBatchCooking'
 import { fmt } from '../lib/dates'
 import { readAppliedPlans } from '../lib/mealPlannerApply'
 import PlanMealModal from './PlanMealModal'
@@ -189,15 +188,15 @@ export default function WeekMenuBoard({ anchorDate, plannedByDate, settings, onC
     setRemovingPlan(true)
     const { error } = await deletePlannedMeals(weekPlanRows.map(r => r.id), user.id)
     if (!error) {
-      // La fournée (batch_cooking_items) ET le plan de cuisine
-      // (batch_cooking_steps) ne sont pas liés par clé étrangère aux
-      // repas_planifies : ils sont indexés sur `semaine` (lundi) indépendamment
-      // du plan. Sans ce nettoyage, retirer le plan de la semaine laisse les
-      // recettes de la fournée et ses étapes orphelines.
-      await Promise.all([
-        supabase.from('batch_cooking_items').delete().eq('user_id', user.id).eq('semaine', days[0]),
-        supabase.from('batch_cooking_steps').delete().eq('user_id', user.id).eq('semaine', days[0]),
-      ])
+      // La fournée est indexée sur la semaine, pas liée au plan : on n'enlève
+      // que ce que le plan y avait versé, pas les ajouts faits à la main.
+      const groupIds = new Set(weekPlanRows.map(r => r.recurrence_group_id))
+      const plans = appliedPlans.filter(p => groupIds.has(p.groupId))
+      const batchIds = plans.length && plans.every(p => Array.isArray(p.batchIds))
+        ? plans.flatMap(p => p.batchIds)
+        : null
+      await removePlanFromBatch({ userId: user.id, semaine: days[0], batchIds, rows: weekPlanRows })
+      refetchBatch()
     }
     setRemovingPlan(false)
     if (error) { toast('Erreur'); return }

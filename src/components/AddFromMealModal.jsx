@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react'
 import { X, Search, Check, ArrowLeft, Minus, Plus } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
+import { scaleNutrients } from '../lib/nutrients'
 import { useBackButton } from '../hooks/useBackButton'
 import Loader from './Loader'
 import EmptyState from './EmptyState'
@@ -161,7 +162,14 @@ function MealItemPicker({ repas, onBack, onAdd, onClose }) {
   const scaled = factor !== 1
 
   const scaledItems = useMemo(
-    () => items.map((it, i) => ({ ...it, _idx: i, qty_g: it.qty_g != null ? Math.round(it.qty_g * factor * 10) / 10 : it.qty_g })),
+    () => items.map((it, i) => (factor === 1
+      ? { ...it, _idx: i }
+      : {
+          ...it,
+          ...scaleNutrients(it, factor),
+          _idx: i,
+          qty_g: it.qty_g != null ? Math.round(it.qty_g * factor * 10) / 10 : it.qty_g,
+        })),
     [items, factor]
   )
 

@@ -294,7 +294,6 @@ function PartageDetailContainer({ partageId, onClose, onDeleted, deletePartage }
     }))
 
     const { error } = await saveRecette({
-      userId: user.id,
       recetteId: null,
       nom: partage.nom,
       portions: partage.portions,

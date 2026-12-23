@@ -1645,3 +1645,12 @@ end;
 $$;
 
 grant execute on function mark_planned_meal_eaten(uuid) to authenticated;
+
+-- =============================================
+-- FUNCTION : enregistrer_recette
+-- Crée ou met à jour une recette et remplace ses ingrédients dans une seule
+-- transaction (saveRecette, src/hooks/useRecipes.js). security invoker : les
+-- policies « own » s'appliquent. Exécution réservée à `authenticated`.
+-- SQL complet : supabase/sql/enregistrer_recette_setup.sql
+-- Signature : enregistrer_recette(p_recette_id uuid, p_recette jsonb, p_ingredients jsonb) returns uuid
+-- =============================================

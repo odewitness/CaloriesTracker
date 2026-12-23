@@ -37,25 +37,34 @@ export function usePushSubscription() {
     if (result !== 'granted') return { error: 'Permission refusée' }
 
     const registration = await navigator.serviceWorker.ready
-    let sub = await registration.pushManager.getSubscription()
-    if (!sub) {
-      sub = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
-      })
-    }
-
-    const json = sub.toJSON()
-    const { error } = await supabase.from('push_subscriptions').upsert(
-      {
+    const createSub = () => registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+    })
+    // La table n'autorise pas la modification d'une ligne (voir
+    // push_notifications_setup.sql) : on supprime puis on réinsère, sinon
+    // réactiver un appareil déjà connu est refusé.
+    const register = async (s) => {
+      const json = s.toJSON()
+      await supabase.from('push_subscriptions').delete().eq('endpoint', json.endpoint).eq('user_id', user.id)
+      const { error } = await supabase.from('push_subscriptions').insert({
         user_id: user.id,
         endpoint: json.endpoint,
         p256dh: json.keys.p256dh,
         auth: json.keys.auth,
         user_agent: navigator.userAgent,
-      },
-      { onConflict: 'endpoint' }
-    )
+      })
+      return error
+    }
+
+    let sub = await registration.pushManager.getSubscription() || await createSub()
+    let error = await register(sub)
+    if (error?.code === '23505') {
+      // Appareil encore rattaché à un autre compte : on repart d'un abonnement neuf.
+      await sub.unsubscribe()
+      sub = await createSub()
+      error = await register(sub)
+    }
     if (error) return { error }
     setSubscribed(true)
     return { error: null }

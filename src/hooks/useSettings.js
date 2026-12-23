@@ -88,15 +88,18 @@ export function useSettings() {
   useEffect(() => { load() }, [load])
 
   const update = useCallback(async (patch) => {
-    if (!user) return
+    if (!user) return { error: 'Non connecté' }
     const next = { ...settingsRef.current, ...patch }
     setSettingsSynced(next)
     writeChain.current = writeChain.current
       .then(() => supabase
         .from('settings')
         .upsert({ ...next, user_id: user.id, updated_at: new Date().toISOString() }, { onConflict: 'user_id' }))
-      .then(({ error } = {}) => { if (error) console.error('useSettings.update error:', error) })
-      .catch((e) => console.error('useSettings.update error:', e))
+      .then(({ error } = {}) => {
+        if (error) console.error('useSettings.update error:', error)
+        return { error: error || null }
+      })
+      .catch((e) => { console.error('useSettings.update error:', e); return { error: e } })
     return writeChain.current
   }, [user, setSettingsSynced])
 

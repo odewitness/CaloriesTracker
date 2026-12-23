@@ -154,7 +154,6 @@ export default function RecipeFormModal({ recette, ingredients: initIngredients 
     if (ingredients.length === 0) { toast('⚠ Ajoute au moins un ingrédient') ; return }
     setSaving(true)
     const { id, error } = await saveRecette({
-      userId:          user.id,
       recetteId:       recette?.id || null,
       nom,
       portions:        parseInt(portions, 10) || 1,

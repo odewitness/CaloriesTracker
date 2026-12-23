@@ -10,7 +10,7 @@ import { useComplementFoodIds } from '../hooks/useComplementFoodIds'
 import { patchCachedPortions } from '../hooks/useCiqualCatalog'
 import BarcodeScanner from './BarcodeScanner'
 import { useBackButton } from '../hooks/useBackButton'
-import { sumIngredients, calcPer100g } from '../hooks/useRecipes'
+import { sumIngredients, calcPer100g, recipeReferenceWeight } from '../lib/recipeNutrition'
 import { mapOFFProduct } from '../lib/openFoodFacts'
 import { COMPLEMENT_CATEGORY } from '../lib/foodCategories'
 import { getComplementNutrients } from '../lib/complementNutrients'
@@ -439,7 +439,7 @@ const selectFood = async (food) => {
     const per100 = calcPer100g(totaux, poidsRef)
     if (per100) enriched = { ...food, ...per100 }
     setRecipeIngredientsRaw(ingredients || [])
-    setRecipeIngredientsPoidsRef((ingredients || []).reduce((s, i) => s + (parseFloat(i.qty_g) || 0), 0))
+    setRecipeIngredientsPoidsRef(recipeReferenceWeight(food, ingredients || []))
     setRecipeAdjustSnapshot(null)
   } else {
     setRecipeIngredientsRaw(null)
@@ -1272,6 +1272,7 @@ const selectHistoryQty = (g) => {
         <RecipeQuantityAdjustModal
           recetteId={selected.id}
           recetteNom={selected.alim_nom}
+          recette={selected}
           currentQtyG={parseFloat(qty) || 0}
           onApply={(newQtyG, newPer100, ingredientsSnapshot) => {
             setQty(String(newQtyG))
