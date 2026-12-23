@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { buildFodmapProfile, evaluateMeal, shoppingFodmapHint } from '../lib/fodmap'
+import { buildFodmapProfile, evaluateMeal, recipePortionFodmap, shoppingFodmapHint } from '../lib/fodmap'
 import { entryToFood } from '../lib/journalEntry'
 
 // Colonnes Ciqual utiles au calcul FODMAP. Relues en base plutôt que prises
@@ -198,6 +198,42 @@ export function useRecipeFodmap(recipeId, enabled = true) {
   return state
 }
 
+// ── Liste des recettes : niveau d'une portion ───────────────────────────────
+// `ingredientsByRecette` (useRecipes) porte déjà les colonnes utiles : on ne
+// relit que les lignes Ciqual et les réglages des aliments perso. Renvoie
+// { [recetteId]: recipePortionFodmap(...) }, ou null tant que c'est désactivé
+// ou en chargement.
+export function useRecipesFodmap(recettes, ingredientsByRecette, enabled) {
+  const rows = useMemo(() => (enabled ? Object.values(ingredientsByRecette).flat() : []), [ingredientsByRecette, enabled])
+  const codes = useMemo(() => [...new Set(
+    rows.filter(i => i.food_source === 'ciqual' && i.food_ref_id != null).map(i => String(i.food_ref_id)),
+  )].sort(), [rows])
+  const customIds = useMemo(() => customIdsOf(rows), [rows])
+  const loadKey = `${codes.join(',')}|${customIds.join(',')}`
+  const [loadedKey, setLoadedKey] = useState(null)
+
+  useEffect(() => {
+    if (!enabled) return
+    let cancelled = false
+    Promise.all([
+      ensureCiqualRows(codes).catch(() => {}),
+      ensureCustomOverrides(customIds).catch(() => {}),
+    ]).then(() => { if (!cancelled) setLoadedKey(loadKey) })
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadKey, enabled])
+
+  const loading = enabled && loadedKey !== loadKey
+  return useMemo(() => {
+    if (!enabled || loading) return null
+    return Object.fromEntries(recettes.map(r => {
+      const items = (ingredientsByRecette[r.id] || []).filter(i => i.qty_g > 0).map((i, index) => ({
+        id: index, name: i.food_name, qtyG: Number(i.qty_g) / (r.portions || 1), profile: profileForRow(i),
+      }))
+      return [r.id, recipePortionFodmap(items)]
+    }))
+  }, [enabled, loading, recettes, ingredientsByRecette])
+}
 
 // ── Journal : chargement groupé + cumul par repas ───────────────────────────
 // Charge en une fois tout ce qu'il faut pour évaluer une liste d'entrées de

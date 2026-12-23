@@ -5,6 +5,7 @@
 // Logique pure, sans JSX, utilisée par components/SortModal.jsx et
 // components/RecipesSection.jsx.
 // ─────────────────────────────────────────────────────────────────────────────
+import { LEVEL_RANK } from './fodmap'
 
 export const SORT_FIELDS = [
   { key: 'nom',       label: 'Nom',       ascLabel: 'A → Z',         descLabel: 'Z → A' },
@@ -19,6 +20,9 @@ export const SORT_FIELDS = [
 // calcul (100 g / portion) ne s'y applique pas.
 export const GLYCEMIC_SORT_FIELD = { key: 'glycemic', label: 'Charge glycémique', ascLabel: 'Les - élevées', descLabel: 'Les + élevées' }
 
+// Idem pour les FODMAP (Profil > FODMAP), eux aussi jugés sur une portion.
+export const FODMAP_SORT_FIELD = { key: 'fodmap', label: 'FODMAP', ascLabel: 'Les - riches', descLabel: 'Les + riches' }
+
 export const SORT_BASES = [
   { key: 'per100g', label: 'Pour 100 g' },
   { key: 'portion', label: 'Par portion' },
@@ -26,7 +30,7 @@ export const SORT_BASES = [
 
 export const DEFAULT_SORT = {
   primary: { field: 'nom', dir: 'asc' }, secondary: null, basis: 'per100g',
-  categories: [], saisons: [], prepRanges: [], cookRanges: [], restRanges: [], glLevels: [],
+  categories: [], saisons: [], prepRanges: [], cookRanges: [], restRanges: [], glLevels: [], fodmapLevels: [],
 }
 
 // Une recette matche le filtre si elle a au moins une des catégories
@@ -93,6 +97,35 @@ function compareByGl(a, b, dir, glById) {
   return dir === 'desc' ? -cmp : cmp
 }
 
+// ── Filtre par niveau FODMAP d'une portion ─────────────────────────────────
+// `fodmapById` : { [recetteId]: recipePortionFodmap(...) } (src/lib/fodmap.js),
+// null si l'affichage est désactivé ou pas encore chargé (pas de filtre).
+// Mêmes niveaux que la fiche recette : « probablement faible » reste séparé de
+// « faible », car des données manquent pour certains ingrédients.
+export const FODMAP_FILTER_LEVELS = [
+  { key: 'low',         label: 'Faible' },
+  { key: 'likely-low',  label: 'Probablement faible' },
+  { key: 'moderate',    label: 'Modéré' },
+  { key: 'likely-high', label: 'Probablement élevé' },
+  { key: 'high',        label: 'Élevé' },
+  { key: 'unknown',     label: 'Inconnu' },
+]
+
+export function filterByFodmapLevels(list, levels, fodmapById) {
+  if (!levels || levels.length === 0 || !fodmapById) return list
+  return list.filter(r => levels.includes(fodmapById[r.id]?.level))
+}
+
+// Par niveau, puis par charge (famille la plus haute, en part de son seuil).
+// Niveau inconnu ou recette sans ingrédient : en fin de liste dans les deux sens.
+function compareByFodmap(a, b, dir, fodmapById) {
+  const fa = fodmapById?.[a.id], fb = fodmapById?.[b.id]
+  const missing = (f) => (!f?.level || f.level === 'unknown' ? 1 : 0)
+  if (missing(fa) || missing(fb)) return missing(fa) - missing(fb)
+  const cmp = (LEVEL_RANK[fa.level] - LEVEL_RANK[fb.level]) || (fa.load - fb.load)
+  return dir === 'desc' ? -cmp : cmp
+}
+
 // Valeur numérique d'un champ pour une recette, selon la base choisie
 // ('per100g' = valeur brute stockée, 'portion' = ramenée au poids d'une
 // portion réelle, même calcul que l'affichage /portion de RecipeCard).
@@ -108,8 +141,9 @@ function getFieldValue(recette, field, basis) {
   return raw * (poidsParPortion / 100)
 }
 
-export function compareByField(a, b, field, dir, basis, glById = null) {
+export function compareByField(a, b, field, dir, basis, glById = null, fodmapById = null) {
   if (field === GLYCEMIC_SORT_FIELD.key) return compareByGl(a, b, dir, glById)
+  if (field === FODMAP_SORT_FIELD.key) return compareByFodmap(a, b, dir, fodmapById)
   if (field === 'nom') {
     const cmp = (a.nom || '').localeCompare(b.nom || '', 'fr')
     return dir === 'desc' ? -cmp : cmp
@@ -128,12 +162,12 @@ export function compareByField(a, b, field, dir, basis, glById = null) {
   return dir === 'desc' ? -cmp : cmp
 }
 
-export function sortRecettes(list, { primary, secondary, basis }, glById = null) {
+export function sortRecettes(list, { primary, secondary, basis }, glById = null, fodmapById = null) {
   return [...list].sort((a, b) => {
-    const c1 = compareByField(a, b, primary.field, primary.dir, basis, glById)
+    const c1 = compareByField(a, b, primary.field, primary.dir, basis, glById, fodmapById)
     if (c1 !== 0) return c1
     if (secondary) {
-      const c2 = compareByField(a, b, secondary.field, secondary.dir, basis, glById)
+      const c2 = compareByField(a, b, secondary.field, secondary.dir, basis, glById, fodmapById)
       if (c2 !== 0) return c2
     }
     return (a.nom || '').localeCompare(b.nom || '', 'fr') // tie-break stable
@@ -141,10 +175,11 @@ export function sortRecettes(list, { primary, secondary, basis }, glById = null)
 }
 
 export function describeSortField({ field, dir }, basis) {
-  const f = [...SORT_FIELDS, GLYCEMIC_SORT_FIELD].find(x => x.key === field)
+  const f = [...SORT_FIELDS, GLYCEMIC_SORT_FIELD, FODMAP_SORT_FIELD].find(x => x.key === field)
   if (!f) return ''
-  const base = `${f.label.toLowerCase()} (${(dir === 'asc' ? f.ascLabel : f.descLabel).toLowerCase()})`
-  if (field === GLYCEMIC_SORT_FIELD.key) return `${base}, par portion`
+  const name = field === FODMAP_SORT_FIELD.key ? f.label : f.label.toLowerCase()
+  const base = `${name} (${(dir === 'asc' ? f.ascLabel : f.descLabel).toLowerCase()})`
+  if ([GLYCEMIC_SORT_FIELD.key, FODMAP_SORT_FIELD.key].includes(field)) return `${base}, par portion`
   return field !== 'nom' && basis === 'portion' ? `${base}, par portion` : base
 }
 
@@ -153,7 +188,7 @@ export function isCustomSort(sort) {
 }
 
 export function isCustomFilter(sort) {
-  return [sort.categories, sort.saisons, sort.prepRanges, sort.cookRanges, sort.restRanges, sort.glLevels].some(a => a && a.length > 0)
+  return [sort.categories, sort.saisons, sort.prepRanges, sort.cookRanges, sort.restRanges, sort.glLevels, sort.fodmapLevels].some(a => a && a.length > 0)
 }
 
 // Libellés lisibles de tous les filtres actifs (catégories + saisons +
@@ -173,6 +208,10 @@ export function describeActiveFilters(sort) {
   for (const key of sort.glLevels || []) {
     const level = GL_FILTER_LEVELS.find(l => l.key === key)
     if (level) labels.push(`charge glycémique ${level.label.toLowerCase()}`)
+  }
+  for (const key of sort.fodmapLevels || []) {
+    const level = FODMAP_FILTER_LEVELS.find(l => l.key === key)
+    if (level) labels.push(`FODMAP ${level.label.toLowerCase()}`)
   }
   return labels
 }

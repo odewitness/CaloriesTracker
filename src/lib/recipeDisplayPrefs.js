@@ -10,6 +10,7 @@ export const DEFAULT_RECIPE_DISPLAY_PREFS = {
   showTime:    true,    // durée totale (prépa + cuisson + repos)
   showBadge:   true,    // badge « riche en… » (getNutriBadge)
   showGlycemic: true,   // charge glycémique d'une portion (si activée dans le Profil)
+  showFodmap:  true,    // niveau FODMAP d'une portion (si activé dans le Profil)
   imageMode:   'thumb', // 'thumb' (miniature) | 'cover' (bandeau 16/10)
   layout:      'list',  // 'list' | 'grid'
 }

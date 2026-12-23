@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { X } from 'lucide-react'
 import { useBackButton } from '../hooks/useBackButton'
-import { SORT_FIELDS, GLYCEMIC_SORT_FIELD, GL_FILTER_LEVELS, SORT_BASES, PREP_TIME_RANGES, COOK_TIME_RANGES, REST_TIME_RANGES, describeSortField } from '../lib/recipeSort'
+import { SORT_FIELDS, GLYCEMIC_SORT_FIELD, GL_FILTER_LEVELS, FODMAP_SORT_FIELD, FODMAP_FILTER_LEVELS, SORT_BASES, PREP_TIME_RANGES, COOK_TIME_RANGES, REST_TIME_RANGES, describeSortField } from '../lib/recipeSort'
 import { RECIPE_CATEGORIES } from '../lib/recipeCategories'
 import { SEASONS, getSeasonIcon } from '../lib/seasons'
 import { getRecipeCategoryIcon } from '../lib/categoryIcons'
@@ -21,9 +21,14 @@ const DURATION_DIMENSIONS = [
 // critère de tri sans rouvrir la section où il a été posé.
 // glycemicEnabled — propose le tri et le filtre par charge glycémique (il faut
 // alors passer les CG des recettes à sortRecettes / filterByGlLevels).
+// fodmapEnabled — idem pour les FODMAP (sortRecettes / filterByFodmapLevels).
 // ─────────────────────────────────────────────────────────────────────────────
-export default function SortModal({ value, onChange, onClose, glycemicEnabled = false }) {
-  const sortFields = glycemicEnabled ? [...SORT_FIELDS, GLYCEMIC_SORT_FIELD] : SORT_FIELDS
+export default function SortModal({ value, onChange, onClose, glycemicEnabled = false, fodmapEnabled = false }) {
+  const sortFields = [
+    ...SORT_FIELDS,
+    ...(glycemicEnabled ? [GLYCEMIC_SORT_FIELD] : []),
+    ...(fodmapEnabled ? [FODMAP_SORT_FIELD] : []),
+  ]
   useBackButton(onClose)
   const [activeTab, setActiveTab] = useState('filtrer') // 'filtrer' | 'trier'
   const [activeDurationDim, setActiveDurationDim] = useState('prep') // 'prep' | 'cook' | 'rest'
@@ -40,6 +45,7 @@ export default function SortModal({ value, onChange, onClose, glycemicEnabled = 
   const [restRanges, setRestRanges]         = useState(value.restRanges || [])
 
   const [glLevels, setGlLevels]             = useState(value.glLevels || [])
+  const [fodmapLevels, setFodmapLevels]     = useState(value.fodmapLevels || [])
 
   // Si le critère secondaire devient identique au principal, on l'efface
   useEffect(() => { if (secondaryField === primaryField) setSecondaryField(null) }, [primaryField]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -56,7 +62,7 @@ export default function SortModal({ value, onChange, onClose, glycemicEnabled = 
   const rangeSetters = { prepRanges: setPrepRanges, cookRanges: setCookRanges, restRanges: setRestRanges }
   const rangeValues  = { prepRanges, cookRanges, restRanges }
 
-  const filterCount = categories.length + seasons.length + prepRanges.length + cookRanges.length + restRanges.length + glLevels.length
+  const filterCount = categories.length + seasons.length + prepRanges.length + cookRanges.length + restRanges.length + glLevels.length + fodmapLevels.length
   const sortIsCustom = primaryField !== 'nom' || primaryDir !== 'asc' || !!secondaryField || basis === 'portion'
 
   // Résumé des filtres + du tri actifs, chacun retirable d'un tap sans avoir
@@ -79,6 +85,11 @@ export default function SortModal({ value, onChange, onClose, glycemicEnabled = 
       id: `gl:${key}`,
       label: `Charge glycémique ${GL_FILTER_LEVELS.find(l => l.key === key)?.label.toLowerCase() || ''}`,
       onRemove: () => toggleRange(setGlLevels)(key),
+    })),
+    ...fodmapLevels.map(key => ({
+      id: `fodmap:${key}`,
+      label: `FODMAP ${FODMAP_FILTER_LEVELS.find(l => l.key === key)?.label.toLowerCase() || ''}`,
+      onRemove: () => toggleRange(setFodmapLevels)(key),
     })),
     ...(primaryField !== 'nom' || primaryDir !== 'asc' ? [{
       id: 'sort-primary',
@@ -108,6 +119,7 @@ export default function SortModal({ value, onChange, onClose, glycemicEnabled = 
       cookRanges,
       restRanges,
       glLevels,
+      fodmapLevels,
     })
     onClose()
   }
@@ -119,6 +131,7 @@ export default function SortModal({ value, onChange, onClose, glycemicEnabled = 
     setCategories([]); setSeasons([])
     setPrepRanges([]); setCookRanges([]); setRestRanges([])
     setGlLevels([])
+    setFodmapLevels([])
   }
 
   const activeDim = DURATION_DIMENSIONS.find(d => d.key === activeDurationDim)
@@ -252,6 +265,31 @@ export default function SortModal({ value, onChange, onClose, glycemicEnabled = 
                 </>
               )}
 
+              {fodmapEnabled && (
+                <>
+                  <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '.5px', marginBottom: 9 }}>
+                    FODMAP <span style={{ textTransform: 'none', fontWeight: 400, color: 'var(--text-hint)' }}>(par portion)</span>
+                  </div>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: fodmapLevels.includes('likely-low') ? 8 : 20 }}>
+                    {FODMAP_FILTER_LEVELS.map(({ key, label }) => (
+                      <button
+                        key={key}
+                        onClick={() => toggleRange(setFodmapLevels)(key)}
+                        className="chip"
+                        style={fodmapLevels.includes(key) ? undefined : { background: 'var(--gray-bg)', color: 'var(--text-muted)' }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  {fodmapLevels.includes('likely-low') && (
+                    <div style={{ fontSize: 11, color: 'var(--text-hint)', marginBottom: 20 }}>
+                      « Probablement faible » : rien au-dessus des seuils dans les données connues, mais il en manque pour au moins un ingrédient.
+                    </div>
+                  )}
+                </>
+              )}
+
               <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '.5px', marginBottom: 9 }}>
                 Durée
               </div>
@@ -337,6 +375,11 @@ export default function SortModal({ value, onChange, onClose, glycemicEnabled = 
               {[primaryField, secondaryField].includes(GLYCEMIC_SORT_FIELD.key) && (
                 <div style={{ fontSize: 11, color: 'var(--text-hint)', marginTop: 7 }}>
                   La charge glycémique est toujours comparée par portion.
+                </div>
+              )}
+              {[primaryField, secondaryField].includes(FODMAP_SORT_FIELD.key) && (
+                <div style={{ fontSize: 11, color: 'var(--text-hint)', marginTop: 7 }}>
+                  Les FODMAP sont toujours comparés par portion. Les recettes au niveau inconnu passent à la fin.
                 </div>
               )}
             </>

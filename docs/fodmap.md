@@ -425,6 +425,10 @@ probablement **la fonctionnalité la plus utile** au quotidien.
   Affiché : niveau par famille en « × le seuil », ingrédients qui pèsent le
   plus, et alternatives couramment citées (`fodmapSubstitution`) pour les
   ingrédients des familles modérées ou élevées.
+- **Liste des recettes** (`recipePortionFodmap`, `useRecipesFodmap`) : même
+  cumul pour une portion (quantités ÷ nombre de portions), résumé en un niveau
+  pour la carte, le tri et le filtre de « Trier & filtrer ». Les niveaux
+  incomplets restent distincts de « faible ».
 - **Fructose en excès** : à calculer **aliment par aliment**, pas sur des
   totaux (sinon le glucose d'un aliment « compense » artificiellement le
   fructose d'un autre). Conséquence : pour une recette, le fructose en excès

@@ -19,7 +19,7 @@ import { getRecipeCategoryIcon, getRecipeCategoryColor } from '../lib/categoryIc
 import { todayStr } from '../lib/dates'
 import {
   DEFAULT_SORT, sortRecettes, describeSortField, isCustomSort,
-  filterByCategories, filterBySeasons, filterByTimeRanges, filterByGlLevels, isCustomFilter, describeActiveFilters,
+  filterByCategories, filterBySeasons, filterByTimeRanges, filterByGlLevels, filterByFodmapLevels, isCustomFilter, describeActiveFilters,
   PREP_TIME_RANGES, COOK_TIME_RANGES, REST_TIME_RANGES,
 } from '../lib/recipeSort'
 import { RECIPE_CATEGORIES, UNCATEGORIZED_LABEL } from '../lib/recipeCategories'
@@ -27,7 +27,9 @@ import { getSeasonIcon } from '../lib/seasons'
 import { getNutriBadge } from '../lib/nutriBadge'
 import MacroPillsRow from './MacroPillsRow'
 import { GlPill } from './GlycemicPanel'
+import FodmapPill, { FODMAP_LEVEL_STYLE } from './FodmapPill'
 import { useGlycemicContext } from '../hooks/useGlycemic'
+import { useRecipesFodmap } from '../hooks/useFodmapProfile'
 import { useSettings } from '../hooks/useSettings'
 import { sumGl, scaleGlRows, glSumText, glSumLevel, recipePortionGl } from '../lib/glycemic'
 import Loader from './Loader'
@@ -38,7 +40,8 @@ import EmptyState from './EmptyState'
 // ─────────────────────────────────────────────────────────────────────────────
 // glycemicCtx : contexte de useGlycemicContext, null si l'affichage de la charge
 // glycémique est désactivé (Profil > Glycémie) ou pas encore chargé.
-function RecipeCard({ recette, ingredients, prefs, glycemicCtx = null, onOpen, onEdit, onDelete, onShare }) {
+// fodmap : recipePortionFodmap de la recette, null si désactivé ou pas chargé.
+function RecipeCard({ recette, ingredients, prefs, glycemicCtx = null, fodmap = null, onOpen, onEdit, onDelete, onShare }) {
   const [expanded, setExpanded] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const hasIngredients = ingredients && ingredients.length > 0
@@ -66,7 +69,8 @@ function RecipeCard({ recette, ingredients, prefs, glycemicCtx = null, onOpen, o
     [glycemicCtx, prefs.showGlycemic, ingredients, portions],
   )
   const glText = glSumText(glSum)
-  const anyChip = showCategories || showSeasons || showTime || showBadge || !!glText
+  const showFodmap = prefs.showFodmap && !!fodmap && fodmap.level !== 'unknown'
+  const anyChip = showCategories || showSeasons || showTime || showBadge || !!glText || showFodmap
 
   const chipStyle = { background: 'var(--gray-bg)', color: 'var(--text-muted)', borderRadius: 6, padding: '2px 8px', fontSize: 10.5, fontWeight: 600 }
 
@@ -165,6 +169,7 @@ function RecipeCard({ recette, ingredients, prefs, glycemicCtx = null, onOpen, o
               </span>
             )}
             {glText && <GlPill small level={glSumLevel(glSum)} text={`${glText} /portion`} />}
+            {showFodmap && <FodmapPill small level={fodmap.level} text={`FODMAP ${FODMAP_LEVEL_STYLE[fodmap.level].label.toLowerCase()}`} />}
           </div>
         )}
 
@@ -265,6 +270,9 @@ const RecipesSection = forwardRef(function RecipesSection({ active }, ref) {
   const glById = useMemo(() => (glycemicCtx
     ? Object.fromEntries(recettes.map(r => [r.id, recipePortionGl(ingredientsByRecette[r.id], r.portions, glycemicCtx)]))
     : null), [glycemicCtx, recettes, ingredientsByRecette])
+  // Niveau FODMAP d'une portion (si activé dans le Profil) : cartes, tri, filtre.
+  const fodmapOn = !!settings.fodmap?.enabled
+  const fodmapById = useRecipesFodmap(recettes, ingredientsByRecette, fodmapOn && active)
   // Renvoie true si la recette a bien été supprimée.
   const handleDeleteRecette = async (recette) => {
     if (!await confirm({ title: `Supprimer « ${recette.nom} » ?`, message: 'La recette et ses ingrédients seront supprimés. Tes journées déjà notées ne changent pas.' })) return false
@@ -312,7 +320,8 @@ const RecipesSection = forwardRef(function RecipesSection({ active }, ref) {
     timeFiltered = filterByTimeRanges(timeFiltered, 'temps_cuisson_min',     recipeSort.cookRanges, COOK_TIME_RANGES)
     timeFiltered = filterByTimeRanges(timeFiltered, 'temps_repos_min',       recipeSort.restRanges, REST_TIME_RANGES)
     timeFiltered = filterByGlLevels(timeFiltered, recipeSort.glLevels, glById)
-    const sorted = sortRecettes(timeFiltered, recipeSort, glById)
+    timeFiltered = filterByFodmapLevels(timeFiltered, recipeSort.fodmapLevels, fodmapById)
+    const sorted = sortRecettes(timeFiltered, recipeSort, glById, fodmapById)
     const groups = []
     for (const cat of RECIPE_CATEGORIES) {
       if (recipeSort.categories.length > 0 && !recipeSort.categories.includes(cat)) continue
@@ -324,7 +333,7 @@ const RecipesSection = forwardRef(function RecipesSection({ active }, ref) {
       if (items.length > 0) groups.push({ key: UNCATEGORIZED_LABEL, items })
     }
     return groups
-  }, [filteredRecettes, recipeSort, glById])
+  }, [filteredRecettes, recipeSort, glById, fodmapById])
 
   const totalRecettesCount = groupedRecettes.reduce((s, g) => s + g.items.length, 0)
 
@@ -481,6 +490,7 @@ const RecipesSection = forwardRef(function RecipesSection({ active }, ref) {
                             ingredients={ingredientsByRecette[r.id]}
                             prefs={displayPrefs}
                             glycemicCtx={glycemicCtx}
+                            fodmap={fodmapById?.[r.id]}
                             onOpen={(rec) => setRecipeModal({ type: 'detail', recette: rec })}
                             onEdit={(rec) => setRecipeModal({ type: 'edit', recette: rec })}
                             onDelete={() => handleDeleteRecette(r)}
@@ -497,6 +507,7 @@ const RecipesSection = forwardRef(function RecipesSection({ active }, ref) {
                         ingredients={ingredientsByRecette[r.id]}
                         prefs={displayPrefs}
                         glycemicCtx={glycemicCtx}
+                        fodmap={fodmapById?.[r.id]}
                         onOpen={(rec) => setRecipeModal({ type: 'detail', recette: rec })}
                         onEdit={(rec) => setRecipeModal({ type: 'edit', recette: rec })}
                         onDelete={() => handleDeleteRecette(r)}
@@ -584,6 +595,7 @@ const RecipesSection = forwardRef(function RecipesSection({ active }, ref) {
         <SortModal
           value={recipeSort}
           glycemicEnabled={glycemicOn}
+          fodmapEnabled={fodmapOn}
           onChange={setRecipeSort}
           onClose={() => setSortModalOpen(false)}
         />
@@ -594,6 +606,7 @@ const RecipesSection = forwardRef(function RecipesSection({ active }, ref) {
         <RecipeDisplaySettingsModal
           value={displayPrefs}
           glycemicEnabled={glycemicOn}
+          fodmapEnabled={fodmapOn}
           onChange={updateDisplayPrefs}
           onClose={() => setDisplaySettingsOpen(false)}
         />

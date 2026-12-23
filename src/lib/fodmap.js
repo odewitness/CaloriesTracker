@@ -431,6 +431,20 @@ export function mealSafePortion(evalAt100g) {
   return { ...best, partial }
 }
 
+// Une portion de recette en un niveau, pour trier et filtrer la liste.
+// `items` : ingrédients à leur quantité par portion, au format d'evaluateMeal.
+// `load` : charge de la famille la plus haute (1 = son seuil) ; `complete` :
+// aucune donnée ne manque. null = recette sans ingrédient évaluable.
+export function recipePortionFodmap(items) {
+  const ev = evaluateMeal(items)
+  if (!ev.overall) return null
+  return {
+    level: ev.overall,
+    load: Math.max(...ev.rows.map(r => r.load)),
+    complete: !ev.skipped && ev.rows.every(r => r.complete),
+  }
+}
+
 // Alternatives couramment citées pour les ingrédients riches en FODMAP
 // (Monash, listes diététiques publiques). Information, pas prescription :
 // affichées seulement pour les ingrédients qui pèsent dans une famille

@@ -8,6 +8,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-23',
+    title: 'Trie tes recettes par FODMAP',
+    description: "Dans « Trier & filtrer », tu peux maintenant classer tes recettes de la moins riche à la plus riche en FODMAP, ou ne garder que certains niveaux pour une portion. Le niveau s'affiche aussi sur chaque recette de la liste. Pour l'avoir, active l'affichage dans Profil > FODMAP.",
+  },
+  {
+    date: '2026-12-23',
     title: 'Trie tes recettes par charge glycémique',
     description: "Dans « Trier & filtrer », tu peux maintenant classer tes recettes par charge glycémique, ou ne garder que celles où elle est faible, modérée ou élevée pour une portion. Il faut que l'affichage soit activé dans Profil > Glycémie.",
   },
