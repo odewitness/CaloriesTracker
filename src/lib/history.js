@@ -48,6 +48,42 @@ export function dayStatus(kcal, goalKcal) {
   return 'way_under'
 }
 
+// ── Objectif atteint, bilan et séries ───────────────────────────────────────
+// Une seule règle partout : un jour est réussi quand il est dans la zone verte
+// (dayStatus === 'ok'). La journée en cours, tant qu'elle est sous cette zone,
+// n'est pas finie : elle n'est ni réussie, ni ratée, ni comptée dans le bilan.
+export function isDayInProgress(dateStr, kcal, goalKcal, today) {
+  return dateStr === today && (kcal || 0) < goalKcal - UNDER_OK
+}
+
+// Compte sur `dates` les jours réussis, les jours jugés (avec des calories,
+// hors journée en cours) et l'écart cumulé à l'objectif en kcal.
+export function summarizeGoal(kcalByDate, dates, goalKcal, today) {
+  let reached = 0, judged = 0, balance = 0
+  for (const d of dates) {
+    const kcal = kcalByDate[d]
+    if (!kcal || isDayInProgress(d, kcal, goalKcal, today)) continue
+    judged++
+    balance += kcal - goalKcal
+    if (dayStatus(kcal, goalKcal) === 'ok') reached++
+  }
+  return { reached, judged, balance }
+}
+
+// Série en cours + record entre `from` et `today` inclus. Un jour exclu est
+// sauté sans interrompre la série ; un jour sans aliment l'interrompt.
+export function goalStreaks(kcalByDate, { from, today, goalKcal, excludedDates }) {
+  let run = 0, record = 0
+  for (const d of eachDay(from, today)) {
+    if (excludedDates?.has(d)) continue
+    const kcal = kcalByDate[d]
+    if (isDayInProgress(d, kcal, goalKcal, today)) continue
+    run = dayStatus(kcal, goalKcal) === 'ok' ? run + 1 : 0
+    if (run > record) record = run
+  }
+  return { current: run, record }
+}
+
 // ── Bornes [start, end] (inclus, 'YYYY-MM-DD') de la période + libellé FR ────
 export function getPeriodBounds(tab, anchor) {
   const d = new Date(anchor + 'T12:00:00')

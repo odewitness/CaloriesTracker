@@ -13,19 +13,19 @@ function fmtBalanceGrams(kcal) {
 
 // Grille des 6 indicateurs clés de la période affichée + légende de calcul.
 export default function HistoryStatGrid({
-  avgKcal, deltaPrev, daysObjectif, daysCounted, daysWithData, periodDays,
+  avgKcal, deltaPrev, daysObjectif, daysJudged, daysWithData, periodDays,
   energyBalance, streak, recordStreak,
 }) {
   const deltaTxt = deltaPrev == null || !isFinite(deltaPrev) || Math.round(deltaPrev) === 0
     ? null
     : `${deltaPrev > 0 ? '▲ +' : '▼ −'}${Math.abs(Math.round(deltaPrev))} vs préc.`
-  const objPct = daysCounted ? Math.round((daysObjectif / daysCounted) * 100) : 0
+  const objPct = daysJudged ? Math.round((daysObjectif / daysJudged) * 100) : 0
   const followPct = periodDays ? Math.round((daysWithData / periodDays) * 100) : 0
   const balColor = energyBalance <= 0 ? 'var(--green)' : 'var(--coral)'
 
   const cards = [
     { icon: <Flame size={16} />, color: 'var(--amber)', val: Math.round(avgKcal || 0), label: 'Moy. kcal/j', sub: deltaTxt },
-    { icon: <Target size={16} />, color: 'var(--green)', val: `${daysObjectif}/${daysCounted}`, label: 'Jours dans l’objectif', sub: `${objPct} %` },
+    { icon: <Target size={16} />, color: 'var(--green)', val: `${daysObjectif}/${daysJudged}`, label: 'Jours dans l’objectif', sub: `${objPct} %` },
     { icon: <CalendarCheck size={16} />, color: 'var(--blue)', val: `${daysWithData}/${periodDays}`, label: 'Jours loggés', sub: `${followPct} %` },
     { icon: <Scale size={16} />, color: balColor, val: fmtBalanceGrams(energyBalance), label: 'Bilan vs objectif', sub: `${energyBalance > 0 ? '+' : '−'}${Math.abs(Math.round(energyBalance))} kcal` },
     { icon: <Activity size={16} />, color: 'var(--purple)', val: `${streak} j`, label: 'Série en cours' },

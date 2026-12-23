@@ -16,7 +16,7 @@ import { useCycle } from '../hooks/useCycle'
 import { useSportRange } from '../hooks/useSport'
 import { useSleepRange } from '../hooks/useSleep'
 import { isShortNight } from '../lib/sleep'
-import { computeTotals, getDayStatus } from '../lib/nutrients'
+import { computeTotals, getDayStatus, DAY_STATUS_TOLERANCE } from '../lib/nutrients'
 import { phasesForRange } from '../lib/cycle'
 import { isWaterEntry } from '../lib/water'
 import { fmt } from '../lib/dates'
@@ -105,11 +105,16 @@ export default function CalendarPage() {
   // l'eau seule (ou rien) reste neutre, sinon une journée où seule l'eau est
   // notée ressortait en corail « pas assez ».
   const dayStatusByDate = useMemo(() => {
+    const today = fmt(new Date())
+    const kcalFloor = (Number(settings.goal_kcal) || 0) * (1 - DAY_STATUS_TOLERANCE)
     const result = {}
     for (const dateStr of Object.keys(journalByDate)) {
       const foodEntries = journalByDate[dateStr].filter(e => !isWaterEntry(e))
       if (foodEntries.length === 0) continue
-      result[dateStr] = getDayStatus(computeTotals(foodEntries), settings, true)
+      const totals = computeTotals(foodEntries)
+      // Journée en cours, encore sous l'objectif : pas finie, donc pas « ratée ».
+      if (dateStr === today && totals.kcal < kcalFloor) continue
+      result[dateStr] = getDayStatus(totals, settings, true)
     }
     return result
   }, [journalByDate, settings])

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { Suspense, useState, useEffect, useRef } from 'react'
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom'
 import { ToastProvider } from './lib/toast'
 import { AuthProvider, useAuth } from './lib/AuthContext'
@@ -6,24 +6,31 @@ import { useProfile } from './hooks/useProfile'
 import AuthPage from './pages/AuthPage'
 import ResetPasswordPage from './pages/ResetPasswordPage'
 import TodayPage from './pages/TodayPage'
-import ManualPage from './pages/ManualPage'
-import ShoppingListPage from './pages/ShoppingListPage'
-import HistoryPage from './pages/HistoryPage'
-import ProfilePage from './pages/ProfilePage'
-import CalendarPage from './pages/CalendarPage'
-import WhatsNewPage from './pages/WhatsNewPage'
-import MeasurementsPage from './pages/MeasurementsPage'
-import SocialPage from './pages/SocialPage'
-import ExplorerPage from './pages/ExplorerPage'
-import CycleInfoPage from './pages/CycleInfoPage'
 import Loader from './components/Loader'
 import ErrorBoundary from './components/ErrorBoundary'
 import Avatar from './components/Avatar'
-import { getLatestChangelogKey } from './lib/changelog'
+import { lazyWithReload } from './lib/lazyWithReload'
 import { useFriends } from './hooks/useFriends'
 import { useSocialNotifications } from './hooks/useSocialNotifications'
 import { TodayHeaderProvider, useTodayHeaderInfo, useTodayShortcuts } from './lib/TodayHeaderContext'
 import { fmt, dateLabel } from './lib/dates'
+
+// Seule la page du jour est dans le premier téléchargement ; les autres écrans
+// arrivent ensuite, en arrière-plan (voir le préchargement dans AppShell).
+const ManualPage = lazyWithReload(() => import('./pages/ManualPage'))
+const ShoppingListPage = lazyWithReload(() => import('./pages/ShoppingListPage'))
+const HistoryPage = lazyWithReload(() => import('./pages/HistoryPage'))
+const ProfilePage = lazyWithReload(() => import('./pages/ProfilePage'))
+const CalendarPage = lazyWithReload(() => import('./pages/CalendarPage'))
+const WhatsNewPage = lazyWithReload(() => import('./pages/WhatsNewPage'))
+const MeasurementsPage = lazyWithReload(() => import('./pages/MeasurementsPage'))
+const SocialPage = lazyWithReload(() => import('./pages/SocialPage'))
+const ExplorerPage = lazyWithReload(() => import('./pages/ExplorerPage'))
+const CycleInfoPage = lazyWithReload(() => import('./pages/CycleInfoPage'))
+const LAZY_PAGES = [ManualPage, ShoppingListPage, HistoryPage, ProfilePage, CalendarPage,
+  WhatsNewPage, MeasurementsPage, SocialPage, ExplorerPage, CycleInfoPage]
+
+const PRELOAD_DELAY_MS = 2500
 
 const WHATSNEW_SEEN_KEY = 'whatsnew_last_seen'
 
@@ -301,12 +308,32 @@ function AppShell() {
 
   // Petit point rouge sur la cloche tant que la dernière entrée du
   // changelog n'a pas été vue (comparaison de dates via localStorage).
-  const [hasUnreadNews, setHasUnreadNews] = useState(() => {
-    try { return localStorage.getItem(WHATSNEW_SEEN_KEY) !== getLatestChangelogKey() } catch { return false }
-  })
+  // Le changelog est lourd : il est chargé à part, sans retarder l'ouverture.
+  const [latestNewsKey, setLatestNewsKey] = useState(null)
+  const [hasUnreadNews, setHasUnreadNews] = useState(false)
+  useEffect(() => {
+    let cancelled = false
+    import('./lib/changelog').then(({ getLatestChangelogKey }) => {
+      if (cancelled) return
+      const key = getLatestChangelogKey()
+      setLatestNewsKey(key)
+      try { setHasUnreadNews(localStorage.getItem(WHATSNEW_SEEN_KEY) !== key) } catch { /* ignore */ }
+    }).catch(() => { /* pas de pastille cette fois-ci */ })
+    return () => { cancelled = true }
+  }, [])
+
+  // Télécharge les autres écrans une fois la page du jour affichée, pour que
+  // les onglets s'ouvrent ensuite sans attente.
+  useEffect(() => {
+    const timer = setTimeout(() => LAZY_PAGES.forEach(page => page.preload()), PRELOAD_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [])
+
   const openWhatsNew = () => {
     openOverlay('/whatsnew')
-    try { localStorage.setItem(WHATSNEW_SEEN_KEY, getLatestChangelogKey()) } catch { /* ignore */ }
+    if (latestNewsKey) {
+      try { localStorage.setItem(WHATSNEW_SEEN_KEY, latestNewsKey) } catch { /* ignore */ }
+    }
     setHasUnreadNews(false)
   }
 
@@ -350,6 +377,7 @@ function AppShell() {
       {/* overflow visible ici — c'est page-content qui scroll en interne */}
       <div style={{ flex: 1, minHeight: 0, position: 'relative', overflowY: 'auto', overscrollBehavior: 'contain' }} onScrollCapture={handleScroll}>
         <ErrorBoundary label="cet écran" resetKey={activePath}>
+          <Suspense fallback={<Loader />}>
           <Routes location={backgroundLocation || location}>
             <Route path="/today" element={<TodayPage key={journalVersion} />} />
             <Route path="/manual" element={<ManualPage />} />
@@ -357,6 +385,7 @@ function AppShell() {
             <Route path="/history" element={<HistoryPage key={journalVersion} />} />
             <Route path="*" element={<Navigate to="/today" replace />} />
           </Routes>
+          </Suspense>
         </ErrorBoundary>
       </div>
 
@@ -375,6 +404,7 @@ function AppShell() {
 
       {backgroundLocation && (
         <ErrorBoundary label="cette fenêtre" overlay onClose={closeOverlay} resetKey={location.pathname}>
+        <Suspense fallback={<div className="page-modal"><Loader /></div>}>
         <Routes>
           <Route path="/profile" element={
             <div className="page-modal">
@@ -473,6 +503,7 @@ function AppShell() {
             </div>
           } />
         </Routes>
+        </Suspense>
         </ErrorBoundary>
       )}
     </div>

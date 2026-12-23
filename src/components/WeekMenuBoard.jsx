@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { Suspense, useEffect, useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, CornerUpLeft, Plus, Check, Trash2, Wand2, ChefHat, Pencil, MoreVertical } from 'lucide-react'
 import { useAuth } from '../lib/AuthContext'
 import { useToast } from '../lib/toast'
@@ -9,11 +9,13 @@ import { useBatchCooking, removePlanFromBatch } from '../hooks/useBatchCooking'
 import { fmt } from '../lib/dates'
 import { readAppliedPlans } from '../lib/mealPlannerApply'
 import PlanMealModal from './PlanMealModal'
-import MealPlannerModal from './MealPlannerModal'
-import BatchCookingModal from './BatchCookingModal'
 import NutrientPanel from './NutrientPanel'
 import RecipeDetailWrapper from './RecipeDetailWrapper'
 import MealTemplateDetailWrapper from './MealTemplateDetailWrapper'
+import { lazyWithReload } from '../lib/lazyWithReload'
+
+const MealPlannerModal = lazyWithReload(() => import('./MealPlannerModal'))
+const BatchCookingModal = lazyWithReload(() => import('./BatchCookingModal'))
 
 // ─────────────────────────────────────────────────────────────────────────────
 // WeekMenuBoard (roadmap §M5) — plateau de menus de la semaine : 7 jours
@@ -503,18 +505,22 @@ export default function WeekMenuBoard({ anchorDate, plannedByDate, settings, onC
       )}
 
       {plannerOpen && (
-        <MealPlannerModal
-          onClose={() => setPlannerOpen(false)}
-          onApplied={onRefetch}
-          defaultStartDate={days[0]}
-          initialLoadPlanId={weekAppliedPlan?.savedPlanId || null}
-          replaceGroupId={weekAppliedPlan?.groupId || null}
-          replaceStartDate={weekAppliedPlan?.startDateStr || null}
-        />
+        <Suspense fallback={null}>
+          <MealPlannerModal
+            onClose={() => setPlannerOpen(false)}
+            onApplied={onRefetch}
+            defaultStartDate={days[0]}
+            initialLoadPlanId={weekAppliedPlan?.savedPlanId || null}
+            replaceGroupId={weekAppliedPlan?.groupId || null}
+            replaceStartDate={weekAppliedPlan?.startDateStr || null}
+          />
+        </Suspense>
       )}
 
       {batchOpen && (
-        <BatchCookingModal semaine={days[0]} onClose={() => setBatchOpen(false)} />
+        <Suspense fallback={null}>
+          <BatchCookingModal semaine={days[0]} onClose={() => setBatchOpen(false)} />
+        </Suspense>
       )}
 
       {/* Fiche de la recette / du repas type ouverte depuis un plat du plateau */}

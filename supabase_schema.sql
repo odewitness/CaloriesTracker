@@ -231,6 +231,9 @@ create table if not exists journal (
 );
 
 create index if not exists idx_journal_date on journal(date desc);
+-- Lectures d'un jour ou d'une période d'une personne (page du jour, Historique,
+-- calendrier) et fiches recette : voir supabase/sql/index_lectures_setup.sql.
+create index if not exists idx_journal_user_date on journal(user_id, date);
 
 -- 3. TABLE REPAS TYPES (groupes d'aliments sauvegardés)
 create table if not exists repas_types (
@@ -584,6 +587,8 @@ create table if not exists recettes (
   photo_updated_at timestamptz
 );
 
+create index if not exists idx_recettes_user on recettes(user_id);
+
 -- Photo de recette : bucket Storage `recette-photos` (créé le 2026-09-01),
 -- PUBLIC en lecture. Un fichier par recette à `<recette_id>/photo.jpg`
 -- (upsert). Policies sur storage.objects (exécutées manuellement) :
@@ -672,6 +677,9 @@ create table if not exists recette_ingredients (
   created_at timestamptz not null default now(),
   vit_e numeric
 );
+
+create index if not exists idx_recette_ingredients_recette on recette_ingredients(recette_id);
+create index if not exists idx_recette_ingredients_user on recette_ingredients(user_id);
 
 -- 9. TABLE FAVORIS
 create table if not exists favoris (
@@ -830,6 +838,8 @@ create table if not exists partage_recette_ingredients (
   ordre integer not null default 0
 );
 
+create index if not exists idx_partage_recette_ingredients_partage on partage_recette_ingredients(partage_id);
+
 -- 18. TABLE PARTAGES_JOURNAL (fil social : partage d'une journée entière ou
 -- d'un seul repas, voir shareJournal dans useFeed.js)
 create table if not exists partages_journal (
@@ -864,6 +874,8 @@ create table if not exists partage_journal_aliments (
   fibres numeric,
   ordre integer not null default 0
 );
+
+create index if not exists idx_partage_journal_aliments_partage on partage_journal_aliments(partage_id);
 
 -- 20. TABLE REACTIONS_PARTAGES (réactions emoji sur un partage de recette)
 create table if not exists reactions_partages (

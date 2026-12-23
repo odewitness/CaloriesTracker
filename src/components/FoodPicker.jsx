@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
+import React, { Suspense, useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { X, Search, ScanLine, Camera, ArrowLeft, Star, Pencil, PlusCircle } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useToast } from '../lib/toast'
@@ -8,7 +8,7 @@ import { useRecentFoods } from '../hooks/useRecentFoods'
 import { useMealSuggestions } from '../hooks/useMealSuggestions'
 import { useComplementFoodIds } from '../hooks/useComplementFoodIds'
 import { patchCachedPortions } from '../hooks/useCiqualCatalog'
-import BarcodeScanner from './BarcodeScanner'
+import { lazyWithReload } from '../lib/lazyWithReload'
 import { useBackButton } from '../hooks/useBackButton'
 import { sumIngredients, calcPer100g, recipeReferenceWeight } from '../lib/recipeNutrition'
 import { mapOFFProduct } from '../lib/openFoodFacts'
@@ -24,6 +24,8 @@ import FoodRow from './FoodRow'
 import FavSortToggle from './FavSortToggle'
 import Loader from './Loader'
 import EmptyState from './EmptyState'
+
+const BarcodeScanner = lazyWithReload(() => import('./BarcodeScanner'))
 
 // ─────────────────────────────────────────────────────────────────────────────
 // FoodPicker — composant unique de recherche + configuration de grammage
@@ -1262,10 +1264,12 @@ const selectHistoryQty = (g) => {
       </div>
 
       {scannerOpen && (
-        <BarcodeScanner
-          onDetected={handleScanDetected}
-          onClose={() => setScannerOpen(false)}
-        />
+        <Suspense fallback={null}>
+          <BarcodeScanner
+            onDetected={handleScanDetected}
+            onClose={() => setScannerOpen(false)}
+          />
+        </Suspense>
       )}
 
       {adjustingRecipeQty && selected && (

@@ -26,7 +26,7 @@ import NutrientPanel from '../components/NutrientPanel'
 import { SUPPLEMENT_MEAL } from '../components/SupplementSection'
 import { ALL_NUTRIENT_KEYS, computeCalorieNeeds, MEALS_ORDER } from '../lib/nutrients'
 import { todayStr } from '../lib/dates'
-import { getPeriodBounds, shiftAnchor, dayStatus, eachDay } from '../lib/history'
+import { getPeriodBounds, shiftAnchor, dayStatus, eachDay, summarizeGoal, goalStreaks, UNDER_OK } from '../lib/history'
 import { useRequestTodayDate } from '../lib/TodayHeaderContext'
 import { fetchAllRows } from '../lib/fetchAllRows'
 import Loader from '../components/Loader'
@@ -198,32 +198,15 @@ export default function HistoryPage() {
       if (cancelled) return
       const byDate = {}
       for (const e of (data || [])) byDate[e.date] = (byDate[e.date] || 0) + (e.energie_kcal || 0)
-      const goal = settings.goal_kcal
-
-      // Série en cours : depuis aujourd'hui en remontant.
-      let s = 0
-      for (let i = 0; i < HIST_WINDOW; i++) {
-        const dStr = todayStr(-i)
-        if (histExcluded.has(dStr)) continue
-        const kcal = byDate[dStr]
-        if (!kcal || kcal > goal) break
-        s++
-      }
-      setStreak(s)
-
-      // Record : plus longue série de jours loggés ≤ objectif sur la fenêtre.
-      let run = 0, best = 0
-      for (const dStr of eachDay(histFrom, today)) {
-        if (histExcluded.has(dStr)) continue // ni compté, ni interrompu
-        const kcal = byDate[dStr]
-        if (kcal && kcal <= goal) { run++; if (run > best) best = run }
-        else run = 0
-      }
-      setRecordStreak(best)
+      const { current, record } = goalStreaks(byDate, {
+        from: histFrom, today, goalKcal: settings.goal_kcal, excludedDates: histExcluded,
+      })
+      setStreak(current)
+      setRecordStreak(record)
     }
     compute()
     return () => { cancelled = true }
-  }, [user, settings.goal_kcal, histFrom, histExcluded])
+  }, [user, settings.goal_kcal, histFrom, today, histExcluded])
 
   // ── Agrégats de la période ───────────────────────────────────────────────
   const days = useMemo(() => {
@@ -338,8 +321,11 @@ export default function HistoryPage() {
     }
   }, [tab, settings.cycle, cycleDays, statDateKeys, days, measurementEntries, bounds.start, bounds.end, pasByDate, sportByDate])
 
-  const daysObjectif = statDateKeys.filter(d => sumKcal(days[d]) <= settings.goal_kcal).length
-  const energyBalance = statDateKeys.reduce((s, d) => s + (sumKcal(days[d]) - settings.goal_kcal), 0)
+  const goalSummary = useMemo(() => {
+    const kcalByDate = {}
+    for (const d of statDateKeys) kcalByDate[d] = sumKcal(days[d])
+    return summarizeGoal(kcalByDate, statDateKeys, settings.goal_kcal, today)
+  }, [statDateKeys, days, settings.goal_kcal, today])
 
   // Corrélation sport ↔ calories / poids sur la période — jours AVEC séance vs
   // jours SANS (jours loggés & non exclus). Hors vue Année. Min. 2 + 2 jours.
@@ -646,16 +632,16 @@ export default function HistoryPage() {
               <HistoryStatGrid
                 avgKcal={avg.kcal}
                 deltaPrev={deltaPrev}
-                daysObjectif={daysObjectif}
-                daysCounted={daysCounted}
+                daysObjectif={goalSummary.reached}
+                daysJudged={goalSummary.judged}
                 daysWithData={daysWithData}
                 periodDays={periodDays}
-                energyBalance={energyBalance}
+                energyBalance={goalSummary.balance}
                 streak={streak}
                 recordStreak={recordStreak}
               />
               <div style={{ fontSize: 11, color: 'var(--text-hint)', margin: '8px 2px 16px' }}>
-                Moyennes calculées sur les {daysCounted} jour{daysCounted > 1 ? 's' : ''} loggé{daysCounted > 1 ? 's' : ''} de la période{daysWithData > daysCounted ? ` (${daysWithData - daysCounted} exclu${daysWithData - daysCounted > 1 ? 's' : ''})` : ''} — comparées aux repères Anses pour un adulte.
+                Moyennes calculées sur les {daysCounted} jour{daysCounted > 1 ? 's' : ''} loggé{daysCounted > 1 ? 's' : ''} de la période{daysWithData > daysCounted ? ` (${daysWithData - daysCounted} exclu${daysWithData - daysCounted > 1 ? 's' : ''})` : ''} — comparées aux repères Anses pour un adulte. Un jour est dans l’objectif quand il s’arrête entre ton objectif et {UNDER_OK} kcal en dessous. Aujourd’hui compte dès que tu atteins cette zone.
               </div>
 
               {(tab === 'mois' || tab === 'annee') && (

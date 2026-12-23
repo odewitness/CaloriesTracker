@@ -8,6 +8,16 @@
 export const CHANGELOG = [
   {
     date: '2026-12-23',
+    title: 'Historique : ta série ne retombe plus à zéro',
+    description: "Ta série en cours reste affichée le matin, avant ton premier repas, et la journée en cours ne compte plus comme un déficit. « Jours dans l'objectif », série et record suivent maintenant la même règle que les cases vertes : entre ton objectif et 300 kcal en dessous. Tes chiffres peuvent donc changer un peu. Dans le calendrier, aujourd'hui ne passe plus en rouge tant que ta journée n'est pas finie.",
+  },
+  {
+    date: '2026-12-23',
+    title: 'Une app plus légère à ouvrir',
+    description: "L'app télécharge d'abord ta page du jour, puis le reste en arrière-plan. Elle s'ouvre donc plus vite, surtout sur le réseau mobile.",
+  },
+  {
+    date: '2026-12-23',
     title: 'Des calculs plus justes',
     description: "Quand tu changes un grammage dans ta journée, les fibres suivent maintenant. Quand tu ajoutes un repas type pour 2 portions, les calories doublent bien aussi. Tu peux effacer un grammage dans un repas type sans perdre ses valeurs, et ajuster une recette que tu as pesée cuite sans fausser le total.",
   },
