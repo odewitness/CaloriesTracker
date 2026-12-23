@@ -626,6 +626,43 @@ sur les autres repas comme sur la page du jour) et, à l'application,
 `collation_jours` est mis à `active = true` pour les jours où elle est
 planifiée. Retirer le plan ne remet pas ces jours à « désactivée ».
 
+### Critères santé + écran raccourci (2026-12-23)
+
+Demande : pouvoir ne tirer que des recettes à faible charge glycémique, faibles
+en FODMAP et/ou riches en fer (ou un autre minéral).
+
+**Écran** : 1. Quand ? → 2. Que des recettes… (`PlannerHealthSection`) →
+3. Quels repas ? (une ligne par repas, dépliable) → 4. Autres réglages (choix des
+plats, saison, temps, imposées / interdites : une ligne chacun avec la valeur du
+moment, `SettingRow`). Remplace le parcours décrit juste au-dessus.
+
+**Modèle** : `config.health = { gl, fodmap, minerals }` (`src/lib/plannerHealth.js`),
+mémorisé avec la config et dans les plans enregistrés.
+
+- Tout est jugé sur une portion, avec les calculs des fiches (`sumGl`,
+  `evaluateMeal`). Une recette rangée dans un repas type est remplacée par ses
+  ingrédients.
+- Une donnée manquante ne vaut jamais « faible » : CG incomplète et FODMAP
+  inconnus sont écartés. « Probablement faible » passe par défaut, sinon il ne
+  reste presque rien ; le choix « Sûr » l'écarte.
+- « Riche » = 30 % du repère journalier pour un plat, 20 % au petit-déjeuner, 15 %
+  pour le reste. À 30 % partout, presque aucun petit-déjeuner ne passait.
+- Critères cumulés (ET). Une recette imposée passe quand même.
+
+**Solveur** (`healthGuard`) : filtre les viviers, borne les portions ajustées
+(une double part double la CG et les FODMAP) et limite les favoris ajoutés à ce
+qu'il reste sous le plafond du repas. Avec des critères, les ajouts visent les
+macros manquantes (3 max, une portion, pas de viande ni de poisson au
+petit-déjeuner ou en collation).
+
+**Aperçu** : valeur de chaque élément sur les critères actifs, alerte quand un
+repas de plusieurs éléments dépasse le repère une fois additionné, et message si
+le plan reste 15 % sous les calories.
+
+**Connu** : sans critère, `fillWithAddons` n'ajoute rien quand c'est une macro qui
+manque (`rawValue` y recevait une clé au lieu d'un champ). Comportement laissé
+tel quel (`targetsMacros`) pour ne pas changer les plans habituels.
+
 ---
 
 ## 8. Alertes / points de vigilance

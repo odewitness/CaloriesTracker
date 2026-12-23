@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { buildFodmapProfile, evaluateMeal, recipePortionFodmap, shoppingFodmapHint } from '../lib/fodmap'
 import { entryToFood } from '../lib/journalEntry'
@@ -233,6 +233,37 @@ export function useRecipesFodmap(recettes, ingredientsByRecette, enabled) {
       return [r.id, recipePortionFodmap(items)]
     }))
   }, [enabled, loading, recettes, ingredientsByRecette])
+}
+
+// ── Planificateur : profil de n'importe quelle ligne ────────────────────────
+// `rows` : tout ce qu'il faudra évaluer (ingrédients, favoris…). Renvoie
+// { profileOf(row), loading, failed }. `failed` : les données Ciqual n'ont pas
+// pu être lues ; profileOf ne renvoie alors que null, plutôt que des niveaux
+// calculés sans elles et trompeurs.
+export function useRowsFodmap(rows) {
+  const codes = useMemo(() => [...new Set(
+    rows.filter(i => i.food_source === 'ciqual' && i.food_ref_id != null).map(i => String(i.food_ref_id)),
+  )].sort(), [rows])
+  const customIds = useMemo(() => customIdsOf(rows), [rows])
+  const loadKey = `${codes.join(',')}|${customIds.join(',')}`
+  const [state, setState] = useState({ key: null, failed: false })
+
+  useEffect(() => {
+    let cancelled = false
+    Promise.all([ensureCiqualRows(codes), ensureCustomOverrides(customIds)])
+      .then(() => { if (!cancelled) setState({ key: loadKey, failed: false }) })
+      .catch(e => {
+        console.error('[planificateur] FODMAP :', e)
+        if (!cancelled) setState({ key: loadKey, failed: true })
+      })
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadKey])
+
+  const loading = state.key !== loadKey
+  const ready = !loading && !state.failed
+  const profileOf = useCallback((row) => (ready ? profileForRow(row) : null), [ready])
+  return { profileOf, loading, failed: !loading && state.failed }
 }
 
 // ── Journal : chargement groupé + cumul par repas ───────────────────────────

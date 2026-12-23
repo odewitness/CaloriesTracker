@@ -18,6 +18,10 @@ import { SEASONS, getSeasonIcon } from '../lib/seasons'
 import { RECIPE_CATEGORIES } from '../lib/recipeCategories'
 import Loader from './Loader'
 import PlannerRecipeRulesSheet from './PlannerRecipeRulesSheet'
+import PlannerHealthSection from './PlannerHealthSection'
+import FodmapPill, { FODMAP_LEVEL_STYLE } from './FodmapPill'
+import { GlPill } from './GlycemicPanel'
+import { NO_HEALTH, describeCriteria, describeItemHealth, checkHealth, describeFailure } from '../lib/plannerHealth'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // MealPlannerModal — chantier « Planificateur automatique de repas de la
@@ -104,17 +108,34 @@ function MacroRow({ totals, target }) {
 // des filtres (recettes possibles), les imposées qui y tombent, et le partage
 // du pool avec les autres repas de même catégorie.
 function MealSlotsEditor({ meal, slots, included, offInProfile, onToggleIncluded, onChange, possibleByCategory, pinnedByCategory, mealsByCategory }) {
+  const [open, setOpen] = useState(false)
+  // Effet des filtres, visible sans déplier : une brique sans recette saute aux yeux.
+  const isEmpty = (sl) => !possibleByCategory[sl.categorie]?.length && !pinnedByCategory[sl.categorie]?.length
+  const emptyCats = [...new Set(slots.filter(isEmpty).map(sl => sl.categorie))]
   const setSlot = (i, patch) => onChange(slots.map((s, si) => si === i ? { ...s, ...patch } : s))
   const removeSlot = (i) => onChange(slots.filter((_, si) => si !== i))
   const addSlot = () => onChange([...slots, { categorie: 'Dessert', nbDifferentes: 2 }])
 
   return (
     <div className="card" style={{ padding: '11px 12px', marginBottom: 8, opacity: included ? 1 : 0.6 }}>
-      <label style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 13.5, fontWeight: 700, cursor: 'pointer' }}>
-        <input type="checkbox" checked={included} onChange={onToggleIncluded} style={{ width: 18, height: 18 }} />
-        {meal}
-        {!included && <span style={{ fontWeight: 500, color: 'var(--text-hint)', fontSize: 11.5 }}>— pas dans ce plan</span>}
-      </label>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+        <input type="checkbox" checked={included} onChange={onToggleIncluded} aria-label={`Planifier : ${meal}`} style={{ width: 20, height: 20, flexShrink: 0 }} />
+        <button
+          onClick={() => (included ? setOpen(o => !o) : onToggleIncluded())}
+          aria-expanded={included ? open : undefined}
+          style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0, textAlign: 'left', background: 'none', border: 'none', padding: 0, fontFamily: 'var(--font)' }}
+        >
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <span style={{ display: 'block', fontSize: 13.5, fontWeight: 700, color: 'var(--text)' }}>{meal}</span>
+            <span style={{ display: 'block', fontSize: 11.5, marginTop: 1, color: included && emptyCats.length ? 'var(--coral)' : 'var(--text-muted)', fontWeight: included && emptyCats.length ? 600 : 400 }}>
+              {!included ? 'Pas dans ce plan'
+                : emptyCats.length ? `Aucune recette possible : ${emptyCats.join(', ')}`
+                : slots.map(sl => `${sl.categorie} (${sl.nbDifferentes || 1} différente${(sl.nbDifferentes || 1) > 1 ? 's' : ''})`).join(' + ')}
+            </span>
+          </span>
+          {included && <ChevronDown size={16} style={{ flexShrink: 0, color: 'var(--text-hint)', transform: open ? 'rotate(180deg)' : 'none', transition: 'transform .15s' }} />}
+        </button>
+      </div>
       {offInProfile && (
         <div style={{ fontSize: 11, color: 'var(--text-hint)', lineHeight: 1.45, margin: '4px 0 0 27px' }}>
           {included
@@ -122,7 +143,7 @@ function MealSlotsEditor({ meal, slots, included, offInProfile, onToggleIncluded
             : 'Désactivée dans ton profil. Coche-la pour l’ajouter à ce plan.'}
         </div>
       )}
-      {included && (
+      {included && open && (
         <div style={{ marginTop: 10 }}>
           {slots.map((slot, i) => {
             const n = slot.nbDifferentes || 1
@@ -336,8 +357,9 @@ function SavePlanCard({ savedPlanId, savedPlanName, defaultName, onSave }) {
 }
 
 // ── Vue configuration ─────────────────────────────────────────────────────
-// Un seul écran, sans section repliée, en 4 questions dans l'ordre où on se
-// les pose : Quand ? → Comment choisir ? → Quels repas ? → Quelles recettes ?
+// Un seul écran : Quand ? → Que des recettes… (critères santé) → Quels repas ?
+// → Autres réglages. Ces derniers tiennent en une ligne chacun, avec leur valeur
+// du moment, et se déplient au tap.
 // Le bouton « Générer » vit dans un pied de page fixe (MealPlannerModal).
 const STRICTNESS_HINTS = {
   strict: 'Colle au plus près de tes calories et macros, quitte à écarter des recettes.',
@@ -378,6 +400,24 @@ function ToggleRow({ checked, onChange, label, hint }) {
   )
 }
 
+// Réglage secondaire : une ligne avec sa valeur du moment, dépliée au tap.
+function SettingRow({ title, value, open, onToggle, first, children }) {
+  return (
+    <div style={{ borderTop: first ? 'none' : '1px solid var(--border)' }}>
+      <button
+        onClick={onToggle}
+        aria-expanded={open}
+        style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', minHeight: 46, padding: '8px 0', background: 'none', border: 'none', fontFamily: 'var(--font)', textAlign: 'left' }}
+      >
+        <span style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text)', flexShrink: 0 }}>{title}</span>
+        <span style={{ flex: 1, minWidth: 0, fontSize: 12.5, color: 'var(--text-muted)', textAlign: 'right', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{value}</span>
+        <ChevronDown size={16} style={{ flexShrink: 0, color: 'var(--text-hint)', transform: open ? 'rotate(180deg)' : 'none', transition: 'transform .15s' }} />
+      </button>
+      {open && <div style={{ padding: '2px 0 14px' }}>{children}</div>}
+    </div>
+  )
+}
+
 function ModeCard({ active, icon, title, text, onClick }) {
   return (
     <button
@@ -401,11 +441,14 @@ function ConfigView({ planner, savedPlans, onLoadPlan, onRenamePlan, onDeletePla
   const {
     config, baseMealConfig, excludedMeals, mealsOffInProfile, setConfig, setMealConfig, toggleMeal,
     setRecipeRule, clearRecipeRules, recettes, repasTypes,
-    possibleByCategory, pinnedByCategory, unplacedPinnedIds,
+    possibleByCategory, pinnedByCategory, unplacedPinnedIds, countForHealth, healthProfiles, fodmapFailed,
   } = planner
   const excluded = new Set(excludedMeals)
   const randomMode = config.randomMode === true
   const [rulesOpen, setRulesOpen] = useState(false)
+  const [openSetting, setOpenSetting] = useState(null) // 'mode' | 'season' | 'time' | 'rules' | null
+  const settingProps = (key) => ({ open: openSetting === key, onToggle: () => setOpenSetting(o => o === key ? null : key) })
+  const health = config.health || NO_HEALTH
 
   // Repas (inclus) qui utilisent chaque catégorie → « mêmes recettes que le
   // Dîner » sous une brique Plat du Déjeuner.
@@ -421,6 +464,20 @@ function ConfigView({ planner, savedPlans, onLoadPlan, onRenamePlan, onDeletePla
     return out
   }, [baseMealConfig, excludedMeals]) // eslint-disable-line react-hooks/exhaustive-deps
   const plannedCategories = useMemo(() => new Set(Object.keys(mealsByCategory)), [mealsByCategory])
+  // Recettes restantes par catégorie prévue, face au nombre de recettes voulues.
+  const remaining = [...plannedCategories].map(categorie => ({
+    categorie,
+    count: possibleByCategory[categorie]?.length || 0,
+    wanted: Math.max(1, ...Object.entries(baseMealConfig)
+      .filter(([meal]) => !excluded.has(meal))
+      .flatMap(([, slots]) => slots.filter(sl => sl.categorie === categorie).map(sl => sl.nbDifferentes || 1))),
+  }))
+  const healthReasonOf = (entity) => {
+    const categorie = (entity.categories || []).find(c => plannedCategories.has(c))
+    const profile = healthProfiles.get(entity.id)
+    const [failed] = checkHealth(profile, health, categorie).failed
+    return failed ? describeFailure(profile, failed, categorie) : null
+  }
 
   // Change les slots d'un repas ET synchronise « recettes différentes » entre
   // tous les slots de même catégorie (un seul vivier, un seul pool).
@@ -510,63 +567,19 @@ function ConfigView({ planner, savedPlans, onLoadPlan, onRenamePlan, onDeletePla
         </div>
       </ConfigSection>
 
-      {/* 2 ─ Comment choisir ? */}
-      <ConfigSection step={2} title="Comment choisir les plats ?">
-        <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
-          <ModeCard
-            active={!randomMode}
-            icon={<Target size={15} />}
-            title="Selon mes objectifs"
-            text="Le plan cherche à coller à tes calories et macros."
-            onClick={() => setConfig({ randomMode: false })}
-          />
-          <ModeCard
-            active={randomMode}
-            icon={<Shuffle size={15} />}
-            title="Au hasard"
-            text="Tirage au sort parmi tes recettes, sans regarder les macros."
-            onClick={() => setConfig({ randomMode: true })}
-          />
-        </div>
-        {randomMode ? (
-          <div style={{ fontSize: 11.5, color: 'var(--text-hint)', lineHeight: 1.45, padding: '0 2px' }}>
-            Tes filtres (saison, temps de cuisine) et tes recettes imposées ou interdites restent respectés. Régénère autant que tu veux : le bouton « Retour » ramène le tirage d’avant.
-          </div>
-        ) : (
-          <div className="card" style={{ padding: '12px 14px' }}>
-            <FieldLabel>Précision</FieldLabel>
-            <div style={{ display: 'flex', gap: 5 }}>
-              {MACRO_STRICTNESS_LEVELS.map(v => (
-                <button
-                  key={v}
-                  onClick={() => setConfig({ macroStrictness: v })}
-                  style={{ ...segBtn((config.macroStrictness || 'normal') === v), flex: 1, padding: '8px 4px' }}
-                >
-                  {MACRO_STRICTNESS_LABELS[v]}
-                </button>
-              ))}
-            </div>
-            <div style={{ fontSize: 11, color: 'var(--text-hint)', margin: '6px 0 6px' }}>
-              {STRICTNESS_HINTS[config.macroStrictness || 'normal']}
-            </div>
-            <ToggleRow
-              checked={config.allowDoublePortions !== false}
-              onChange={v => setConfig({ allowDoublePortions: v })}
-              label="Ajuster les portions"
-              hint="Une demi-part ou une part et demie quand ça rapproche de tes objectifs."
-            />
-            <ToggleRow
-              checked={config.fillMicros !== false}
-              onChange={v => setConfig({ fillMicros: v })}
-              label="Compléter vitamines et minéraux"
-              hint="Ajoute un ou deux de tes favoris quand il manque quelque chose dans la journée."
-            />
-          </div>
-        )}
+      {/* 2 ─ Critères santé */}
+      <ConfigSection step={2} title="Que des recettes…" subtitle="Facultatif. Active un ou plusieurs critères, ils se cumulent.">
+        <PlannerHealthSection
+          health={health}
+          onChange={h => setConfig({ health: h })}
+          countFor={countForHealth}
+          remaining={remaining}
+          fodmapFailed={fodmapFailed}
+        />
       </ConfigSection>
 
       {/* 3 ─ Quels repas ? */}
-      <ConfigSection step={3} title="Quels repas ?" subtitle="Coche les repas à planifier et ce qui les compose.">
+      <ConfigSection step={3} title="Quels repas ?" subtitle="Touche un repas pour changer ce qui le compose.">
         {Object.keys(baseMealConfig).length === 0 && (
           <div className="card" style={{ padding: 14, fontSize: 12.5, color: 'var(--text-hint)', textAlign: 'center' }}>
             Aucun repas activé. Active des repas depuis Profil.
@@ -588,81 +601,153 @@ function ConfigView({ planner, savedPlans, onLoadPlan, onRenamePlan, onDeletePla
         ))}
       </ConfigSection>
 
-      {/* 4 ─ Quelles recettes ? */}
-      <ConfigSection step={4} title="Quelles recettes ?" subtitle="Ce dans quoi le plan a le droit de piocher.">
-        <div className="card" style={{ padding: '12px 14px', marginBottom: 8 }}>
-          <FieldLabel>Saison</FieldLabel>
-          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-            <button onClick={() => setConfig({ season: null })} style={segBtn(!config.season)}>Toutes</button>
-            {SEASONS.map(se => (
-              <button key={se} onClick={() => setConfig({ season: se })} style={segBtn(config.season === se)}>
-                {getSeasonIcon(se)} {se}
-              </button>
-            ))}
-          </div>
-          {config.season && (
-            <div style={{ display: 'flex', gap: 5, marginTop: 7 }}>
-              <button onClick={() => setConfig({ seasonMode: 'bonus' })} style={{ ...segBtn(config.seasonMode !== 'filter'), flex: 1, fontSize: 12 }}>
-                De saison en priorité
-              </button>
-              <button onClick={() => setConfig({ seasonMode: 'filter' })} style={{ ...segBtn(config.seasonMode === 'filter'), flex: 1, fontSize: 12 }}>
-                Uniquement de saison
-              </button>
+      {/* 4 ─ Autres réglages */}
+      <ConfigSection step={4} title="Autres réglages">
+        <div className="card" style={{ padding: '2px 14px' }}>
+          <SettingRow
+            first
+            title="Choix des plats"
+            value={randomMode ? 'Au hasard' : `Selon mes objectifs, ${MACRO_STRICTNESS_LABELS[config.macroStrictness || 'normal'].toLowerCase()}`}
+            {...settingProps('mode')}
+          >
+            <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
+              <ModeCard
+                active={!randomMode}
+                icon={<Target size={15} />}
+                title="Selon mes objectifs"
+                text="Le plan cherche à coller à tes calories et macros."
+                onClick={() => setConfig({ randomMode: false })}
+              />
+              <ModeCard
+                active={randomMode}
+                icon={<Shuffle size={15} />}
+                title="Au hasard"
+                text="Tirage au sort parmi tes recettes, sans regarder les macros."
+                onClick={() => setConfig({ randomMode: true })}
+              />
             </div>
-          )}
+            {randomMode ? (
+              <div style={{ fontSize: 11.5, color: 'var(--text-hint)', lineHeight: 1.45, padding: '0 2px' }}>
+                Tes filtres (critères santé, saison, temps de cuisine) et tes recettes imposées ou interdites restent respectés. Régénère autant que tu veux : le bouton « Retour » ramène le tirage d’avant.
+              </div>
+            ) : (
+              <div>
+                <FieldLabel style={{ marginTop: 12 }}>Précision</FieldLabel>
+                <div style={{ display: 'flex', gap: 5 }}>
+                  {MACRO_STRICTNESS_LEVELS.map(v => (
+                    <button
+                      key={v}
+                      onClick={() => setConfig({ macroStrictness: v })}
+                      style={{ ...segBtn((config.macroStrictness || 'normal') === v), flex: 1, padding: '8px 4px' }}
+                    >
+                      {MACRO_STRICTNESS_LABELS[v]}
+                    </button>
+                  ))}
+                </div>
+                <div style={{ fontSize: 11, color: 'var(--text-hint)', margin: '6px 0 6px' }}>
+                  {STRICTNESS_HINTS[config.macroStrictness || 'normal']}
+                </div>
+                <ToggleRow
+                  checked={config.allowDoublePortions !== false}
+                  onChange={v => setConfig({ allowDoublePortions: v })}
+                  label="Ajuster les portions"
+                  hint="Une demi-part ou une part et demie quand ça rapproche de tes objectifs."
+                />
+                <ToggleRow
+                  checked={config.fillMicros !== false}
+                  onChange={v => setConfig({ fillMicros: v })}
+                  label="Compléter vitamines et minéraux"
+                  hint="Ajoute un ou deux de tes favoris quand il manque quelque chose dans la journée."
+                />
+              </div>
+            )}
+          </SettingRow>
 
-          <FieldLabel style={{ marginTop: 14 }}>Temps de cuisine max (préparation + cuisson)</FieldLabel>
-          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-            {[null, 15, 30, 45, 60].map(v => (
-              <button
-                key={v ?? 'any'}
-                onClick={() => setConfig({ maxCookMinutes: v })}
-                style={segBtn((config.maxCookMinutes ?? null) === v)}
-              >
-                {v == null ? 'Peu importe' : `${v} min`}
-              </button>
-            ))}
-          </div>
+          <SettingRow
+            title="Saison"
+            value={!config.season ? 'Toutes' : `${config.season}, ${config.seasonMode === 'filter' ? 'uniquement' : 'en priorité'}`}
+            {...settingProps('season')}
+          >
+            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+              <button onClick={() => setConfig({ season: null })} style={segBtn(!config.season)}>Toutes</button>
+              {SEASONS.map(se => (
+                <button key={se} onClick={() => setConfig({ season: se })} style={segBtn(config.season === se)}>
+                  {getSeasonIcon(se)} {se}
+                </button>
+              ))}
+            </div>
+            {config.season && (
+              <div style={{ display: 'flex', gap: 5, marginTop: 7 }}>
+                <button onClick={() => setConfig({ seasonMode: 'bonus' })} style={{ ...segBtn(config.seasonMode !== 'filter'), flex: 1, fontSize: 12 }}>
+                  De saison en priorité
+                </button>
+                <button onClick={() => setConfig({ seasonMode: 'filter' })} style={{ ...segBtn(config.seasonMode === 'filter'), flex: 1, fontSize: 12 }}>
+                  Uniquement de saison
+                </button>
+              </div>
+            )}
+          </SettingRow>
 
-          <div style={{ marginTop: 8 }}>
+          <SettingRow title="Temps de cuisine" value={config.maxCookMinutes ? `${config.maxCookMinutes} min max` : 'Peu importe'} {...settingProps('time')}>
+            <FieldLabel>Préparation + cuisson, au maximum</FieldLabel>
+            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+              {[null, 15, 30, 45, 60].map(v => (
+                <button
+                  key={v ?? 'any'}
+                  onClick={() => setConfig({ maxCookMinutes: v })}
+                  style={segBtn((config.maxCookMinutes ?? null) === v)}
+                >
+                  {v == null ? 'Peu importe' : `${v} min`}
+                </button>
+              ))}
+            </div>
+          </SettingRow>
+
+          <SettingRow
+            title="Imposées et interdites"
+            value={pinnedIds.length + bannedIds.length === 0 ? 'Aucune' : [
+              pinnedIds.length && `${pinnedIds.length} imposée${pinnedIds.length > 1 ? 's' : ''}`,
+              bannedIds.length && `${bannedIds.length} interdite${bannedIds.length > 1 ? 's' : ''}`,
+            ].filter(Boolean).join(', ')}
+            {...settingProps('rules')}
+          >
+            {pinnedIds.length === 0 && bannedIds.length === 0 ? (
+              <div style={{ fontSize: 11.5, color: 'var(--text-hint)', lineHeight: 1.45, marginBottom: 10 }}>
+                Impose une recette que tu veux absolument dans ce plan, ou interdis celles dont tu ne veux plus.
+              </div>
+            ) : (
+              <>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 8 }}>
+                  {pinnedIds.map(id => ruleChip(id, 'pinned'))}
+                  {bannedIds.map(id => ruleChip(id, 'banned'))}
+                </div>
+                {pinnedIds.some(id => unplaced.has(id)) && (
+                  <div style={{ display: 'flex', gap: 5, fontSize: 11, color: 'var(--amber)', fontWeight: 600, marginBottom: 8 }}>
+                    <AlertTriangle size={12} style={{ flexShrink: 0, marginTop: 1 }} />
+                    En orange : aucun repas ne contient sa catégorie, elle ne sera pas utilisée.
+                  </div>
+                )}
+              </>
+            )}
+            <button
+              onClick={() => setRulesOpen(true)}
+              style={{
+                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, width: '100%',
+                padding: '10px 12px', borderRadius: 'var(--radius-sm)', background: 'var(--gray-bg)', color: 'var(--text)',
+                border: '1px solid var(--border)', fontSize: 12.5, fontWeight: 700, fontFamily: 'var(--font)',
+              }}
+            >
+              <Pin size={14} color="var(--green-dark)" /><Ban size={14} color="var(--coral)" /> Imposer ou interdire des recettes
+            </button>
+          </SettingRow>
+
+          <div style={{ borderTop: '1px solid var(--border)', padding: '5px 0' }}>
             <ToggleRow
               checked={config.includeRepasTypes !== false}
               onChange={v => setConfig({ includeRepasTypes: v })}
               label="Piocher aussi dans mes repas types"
             />
           </div>
-        </div>
-
-        <div className="card" style={{ padding: '12px 14px' }}>
-          <FieldLabel>Imposées et interdites</FieldLabel>
-          {pinnedIds.length === 0 && bannedIds.length === 0 ? (
-            <div style={{ fontSize: 11.5, color: 'var(--text-hint)', lineHeight: 1.45, marginBottom: 10 }}>
-              Impose une recette que tu veux absolument dans ce plan, ou interdis celles dont tu ne veux plus.
-            </div>
-          ) : (
-            <>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 8 }}>
-                {pinnedIds.map(id => ruleChip(id, 'pinned'))}
-                {bannedIds.map(id => ruleChip(id, 'banned'))}
-              </div>
-              {pinnedIds.some(id => unplaced.has(id)) && (
-                <div style={{ display: 'flex', gap: 5, fontSize: 11, color: 'var(--amber)', fontWeight: 600, marginBottom: 8 }}>
-                  <AlertTriangle size={12} style={{ flexShrink: 0, marginTop: 1 }} />
-                  En orange : aucun repas ne contient sa catégorie, elle ne sera pas utilisée.
-                </div>
-              )}
-            </>
-          )}
-          <button
-            onClick={() => setRulesOpen(true)}
-            style={{
-              display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, width: '100%',
-              padding: '10px 12px', borderRadius: 'var(--radius-sm)', background: 'var(--gray-bg)', color: 'var(--text)',
-              border: '1px solid var(--border)', fontSize: 12.5, fontWeight: 700, fontFamily: 'var(--font)',
-            }}
-          >
-            <Pin size={14} color="var(--green-dark)" /><Ban size={14} color="var(--coral)" /> Imposer ou interdire des recettes
-          </button>
         </div>
       </ConfigSection>
 
@@ -672,6 +757,7 @@ function ConfigView({ planner, savedPlans, onLoadPlan, onRenamePlan, onDeletePla
           repasTypes={repasTypes}
           config={config}
           plannedCategories={plannedCategories}
+          healthReasonOf={healthReasonOf}
           onSetRule={setRecipeRule}
           onClearAll={clearRecipeRules}
           onClose={() => setRulesOpen(false)}
@@ -804,6 +890,18 @@ function ShoppingListPicker({ lists, valueId, onChange, onCreate, creating }) {
   )
 }
 
+// Ce que vaut une recette sur chaque critère santé actif (sous son nom).
+function ItemHealth({ facts }) {
+  if (!facts.length) return null
+  return (
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, padding: '0 4px 4px' }}>
+      {facts.map(f => f.kind === 'gl' ? <GlPill key={f.key} small level={f.level} text={f.text} />
+        : f.kind === 'fodmap' ? <FodmapPill key={f.key} small level={f.level} text={`FODMAP : ${FODMAP_LEVEL_STYLE[f.level].label.toLowerCase()}`} />
+        : <span key={f.key} style={{ fontSize: 10, fontWeight: 600, padding: '1px 6px', borderRadius: 999, background: 'var(--blue-light)', color: 'var(--blue-dark)', whiteSpace: 'nowrap' }}>{f.text}</span>)}
+    </div>
+  )
+}
+
 // ── Vue aperçu ────────────────────────────────────────────────────────────
 function PreviewView({
   plan, startDateStr, recettesById, templatesById, people,
@@ -812,6 +910,7 @@ function PreviewView({
   swapCandidates, onSwapItem, onRemoveItem, onBanItem, onSetItemPortions,
   onAddToBatch, batchState,
   savedPlanId, savedPlanName, defaultPlanName, onSavePlan, replacing,
+  health, healthGuard, healthProfiles, foodProfileOf,
 }) {
   const [allowConflicts, setAllowConflicts] = useState(false)
   const [editing, setEditing] = useState(null) // { di, meal, ii } | null
@@ -884,6 +983,16 @@ function PreviewView({
         </div>
       </div>
 
+      {healthGuard && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 5, marginBottom: 12 }}>
+          {describeCriteria(health).map(c => (
+            <span key={c} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, fontWeight: 700, padding: '4px 10px', borderRadius: 999, background: 'var(--green-light)', color: 'var(--green-dark)' }}>
+              <Check size={12} /> {c}
+            </span>
+          ))}
+        </div>
+      )}
+
       {plan.warnings?.length > 0 && (
         <div className="card" style={{ padding: '10px 12px', marginBottom: 12, background: 'var(--amber-light)', border: 'none' }}>
           {plan.warnings.map((w, i) => (
@@ -954,6 +1063,7 @@ function PreviewView({
 
           {day.meals.map((m, mi) => {
             const mealLocked = lockedKeys?.has(`${di}|${m.meal}`)
+            const overLimits = healthGuard?.mealOverLimits(m.items) || []
             return (
             <div key={mi} style={{ borderTop: '1px solid var(--border)', paddingTop: 7, marginTop: 7, background: mealLocked ? 'var(--green-light)' : undefined, borderRadius: mealLocked ? 6 : 0, marginLeft: mealLocked ? -6 : 0, marginRight: mealLocked ? -6 : 0, padding: mealLocked ? '7px 6px 4px' : '7px 0 0' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, gap: 8 }}>
@@ -993,6 +1103,13 @@ function PreviewView({
                     </span>
                     <span style={{ color: 'var(--text-hint)', flexShrink: 0 }}>{r0(it.macros.kcal)} kcal</span>
                   </button>
+                  {healthGuard && (
+                    <ItemHealth
+                      facts={it.kind === 'ajout'
+                        ? describeItemHealth(foodProfileOf(it.food)?.per100, (it.qty_g || 0) / 100, { ...health, minerals: [] })
+                        : describeItemHealth(healthProfiles.get(it.id), it.portions || 1, health)}
+                    />
+                  )}
                   {isOpen && (
                     <ItemEditor
                       item={it}
@@ -1005,6 +1122,12 @@ function PreviewView({
                   )}
                 </div>
               )})}
+              {overLimits.length > 0 && (
+                <div style={{ display: 'flex', gap: 5, fontSize: 11, color: 'var(--amber)', fontWeight: 600, padding: '3px 4px', lineHeight: 1.4 }}>
+                  <AlertTriangle size={12} style={{ flexShrink: 0, marginTop: 1 }} />
+                  Tout additionné, ce repas dépasse le repère : {overLimits.join(' et ')}.
+                </div>
+              )}
             </div>
           )})}
         </div>
@@ -1475,6 +1598,10 @@ export default function MealPlannerModal({ onClose, onApplied, defaultStartDate,
             defaultPlanName={defaultPlanName}
             onSavePlan={handleSavePlan}
             replacing={replacingWeekPlan}
+            health={planner.config.health || NO_HEALTH}
+            healthGuard={planner.healthGuard}
+            healthProfiles={planner.healthProfiles}
+            foodProfileOf={planner.foodProfileOf}
             onBack={() => setStep('config')}
             onRegenerate={handleRegenerate}
             canUndo={planner.canUndo}
@@ -1501,16 +1628,26 @@ export default function MealPlannerModal({ onClose, onApplied, defaultStartDate,
       {!planner.dataLoading && step === 'config' && (() => {
         const nMeals = Object.keys(planner.mealConfig).length
         const random = planner.config.randomMode === true
+        // Rien à piocher et rien d'imposé : le plan serait vide.
+        const nothing = planner.possibleCount === 0 && !Object.keys(planner.pinnedByCategory).length
+        const disabled = nMeals === 0 || nothing
         return (
           <div style={{ flexShrink: 0, padding: '10px 16px calc(12px + env(safe-area-inset-bottom))', borderTop: '0.5px solid var(--border)', background: 'var(--white)' }}>
+            {planner.hasHealth && (
+              <div style={{ fontSize: 11.5, color: 'var(--green-dark)', fontWeight: 700, textAlign: 'center', marginBottom: 2 }}>
+                {describeCriteria(planner.config.health).join(' · ')}
+              </div>
+            )}
             <div style={{ fontSize: 11.5, color: 'var(--text-muted)', textAlign: 'center', marginBottom: 7 }}>
-              {planner.config.days} jour{planner.config.days > 1 ? 's' : ''} · {nMeals} repas par jour · {planner.possibleCount} recette{planner.possibleCount > 1 ? 's' : ''} possible{planner.possibleCount > 1 ? 's' : ''}
+              {nMeals === 0 ? 'Coche au moins un repas.'
+                : nothing ? 'Aucune recette ne passe tes critères : assouplis-en un.'
+                : `${planner.config.days} jour${planner.config.days > 1 ? 's' : ''} · ${nMeals} repas par jour · ${planner.possibleCount} recette${planner.possibleCount > 1 ? 's' : ''} possible${planner.possibleCount > 1 ? 's' : ''}`}
             </div>
             <button
               className="btn-primary"
               onClick={handleGenerate}
-              disabled={nMeals === 0}
-              style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, opacity: nMeals === 0 ? 0.5 : 1 }}
+              disabled={disabled}
+              style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, opacity: disabled ? 0.5 : 1 }}
             >
               {random ? <Shuffle size={16} /> : <Wand2 size={16} />} {random ? 'Tirer un plan au hasard' : 'Générer le plan'}
             </button>

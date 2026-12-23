@@ -15,7 +15,7 @@
 
 import { filterBySeasons } from './seasons'
 import {
-  getPortion, rawValue, getNutrientGaps, getGapAmount, gapCoverage, CLAIM_MICRO_FIELDS,
+  getCategoryLabel, getPortion, rawValue, getNutrientGaps, getGapAmount, gapCoverage, CLAIM_MICRO_FIELDS,
 } from './ciqualExplorer'
 
 // Macros suivies par le solveur. `key` = clé dans l'objet macros interne,
@@ -49,6 +49,8 @@ export const SLOT_WEIGHT_BY_CATEGORY = {
 const MIN_RESIDUAL_KCAL = 60
 // Nombre max d'aliments « en + » ajoutés à un repas.
 const MAX_ADDONS_PER_MEAL = 2
+// Avec des critères santé, chaque ajout est plafonné : il en faut parfois plus.
+const MAX_ADDONS_PER_MEAL_HEALTH = 3
 // Plafond de grammage d'un aliment « en + » (repris de ciqualExplorer).
 const MAX_ADDON_G = 200
 // Itérations de recherche locale (passes aléatoires, après le balayage glouton).
@@ -113,13 +115,20 @@ const PORTION_SCALE_CATEGORIES = new Set(['Plat', 'Petit-déjeuner', 'Collation'
 // cible kcal.
 const PORTION_SCALE_KCAL_CEILING = 1.10
 
+// Critères santé : portions entre lesquelles la recette les respecte encore
+// (voir checkHealth dans plannerHealth.js). null = pas de limite.
+function scaleAllowed(limits, scale) {
+  return !limits || (scale >= limits.minScale && scale <= limits.maxScale)
+}
+
 // Meilleur multiple de portion (1× ou une option de PORTION_SCALE_OPTIONS) pour
 // UNE brique face à une cible donnée — 1× reste la référence si rien de mieux.
 // Sert au choix des candidats (élargit ce qui peut « matcher ») ET à l'ajustement
 // par repas dans build().
-function bestPortionScale(unitMacros, target, { kcalCeiling = PORTION_SCALE_KCAL_CEILING } = {}) {
+function bestPortionScale(unitMacros, target, { kcalCeiling = PORTION_SCALE_KCAL_CEILING, limits = null } = {}) {
   let best = { scale: 1, macros: unitMacros, dist: macroDistance(unitMacros, target) }
   for (const scale of PORTION_SCALE_OPTIONS) {
+    if (!scaleAllowed(limits, scale)) continue
     if (target.kcal > 0 && (unitMacros.kcal || 0) * scale > target.kcal * kcalCeiling) continue
     const macros = scaleMacros(unitMacros, scale)
     const dist = macroDistance(macros, target)
@@ -357,14 +366,19 @@ function recetteCandidates(recettes, categorie, season, seasonMode, maxCookMinut
 // useMealPlanner pour proposer un remplacement de brique dans l'aperçu.
 // `bannedIds` : recettes / repas types interdits par l'utilisatrice — jamais dans
 // le vivier (ni proposées en remplacement dans l'aperçu).
-export function buildVivier(categorie, { recettes, repasTypes, season, seasonMode, includeRepasTypes = true, maxCookMinutes = null, bannedIds = null }) {
+// `healthGuard` (createHealthGuard, plannerHealth.js) : écarte ce qui ne passe pas
+// les critères santé ; null = aucun critère.
+export function buildVivier(categorie, { recettes, repasTypes, season, seasonMode, includeRepasTypes = true, maxCookMinutes = null, bannedIds = null, healthGuard = null }) {
   const recs = recetteCandidates(recettes, categorie, season, seasonMode, maxCookMinutes)
   const all = includeRepasTypes
     ? [...recs, ...repasTypeCandidates(repasTypes, categorie, season, seasonMode)]
     : recs
-  if (!bannedIds || !bannedIds.length) return all
-  const banned = new Set(bannedIds)
-  return all.filter(c => !banned.has(c.id))
+  const banned = new Set(bannedIds || [])
+  const allowed = all.filter(c => !banned.has(c.id))
+  if (!healthGuard) return allowed
+  return allowed
+    .map(c => ({ ...c, limits: healthGuard.check(c.id, categorie) }))
+    .filter(c => c.limits.ok)
 }
 
 // Candidat construit à partir d'un id de recette / repas type — sert aux
@@ -418,23 +432,36 @@ export function favoriteFoods(favorites) {
 //
 // `excludeKeys` : foodKey des favoris déjà utilisés ailleurs dans la journée —
 // évités en priorité (repli sur la liste complète si ça ne laisse rien).
-function fillWithAddons(residual, target, foods, rng, excludeKeys = new Set()) {
+//
+// `healthGuard` + `recipeItems` (recettes déjà posées dans ce repas) : avec des
+// critères santé, un favori n'est ajouté que dans la limite de ce qu'il reste.
+function fillWithAddons(residual, target, foods, rng, excludeKeys = new Set(), healthGuard = null, recipeItems = []) {
   const addons = []
   let res = { ...residual }
   const used = new Set()
   const preferFoods = excludeKeys.size
-    ? foods.filter(f => !excludeKeys.has(foodKey(f)))
+    ? foods.filter(f => !excludeKeys.has(foodFacts(f).key))
     : foods
   const pool = preferFoods.length ? preferFoods : foods
 
-  for (let step = 0; step < MAX_ADDONS_PER_MEAL; step++) {
+  const maxAddons = healthGuard ? MAX_ADDONS_PER_MEAL_HEALTH : MAX_ADDONS_PER_MEAL
+  // Macros qu'aucun favori ne peut combler ici sans sortir des critères.
+  const blocked = new Set()
+  // Sans critères santé, seul un manque de calories (pas de protéines, etc.)
+  // déclenche un ajout : comportement d'origine, gardé pour ne pas changer les
+  // plans habituels. Avec des critères, les recettes ne suffisent plus.
+  const targetsMacros = !!healthGuard
+  const maxSteps = healthGuard ? maxAddons + PLAN_MACROS.length : maxAddons
+  for (let step = 0; addons.length < maxAddons && step < maxSteps; step++) {
     if (res.kcal < MIN_RESIDUAL_KCAL) break
+    const loads = healthGuard ? healthGuard.mealLoads([...recipeItems, ...addons]) : null
+    const capG = (f) => (healthGuard ? healthGuard.addonCapG(f, loads) : Infinity)
 
     // Macro motrice = plus gros déficit relatif parmi celles avec une cible.
     let driver = null
     let driverScore = 0
     for (const m of PLAN_MACROS) {
-      if (m.key === 'kcal') continue
+      if (m.key === 'kcal' || blocked.has(m.key)) continue
       const cible = target[m.key]
       if (!cible || cible <= 0 || res[m.key] <= 0) continue
       const s = m.weight * (res[m.key] / cible)
@@ -443,15 +470,30 @@ function fillWithAddons(residual, target, foods, rng, excludeKeys = new Set()) {
     if (!driver) driver = 'kcal'
 
     const field = FIELD_BY_MACRO[driver]
-    const ranked = pool
-      .filter(f => !used.has(foodKey(f)))
-      .map(f => ({ f, per100: driver === 'kcal' ? (f.energie_kcal || 0) : (rawValue(f, field) || 0) }))
-      .filter(x => x.per100 > 0)
-      .sort((a, b) => b.per100 - a.per100)
+    // Les 4 mieux classés. `rank` : densité ; avec des critères santé, ce que le
+    // favori apporte vraiment dans la limite permise (très dense mais plafonné à
+    // 5 g = inutile).
+    const ranked = []
+    for (const f of pool) {
+      const facts = foodFacts(f)
+      if (used.has(facts.key)) continue
+      const per100 = driver === 'kcal' ? (f.energie_kcal || 0) : targetsMacros ? facts[field] : 0
+      if (!(per100 > 0)) continue
+      let rank = per100
+      if (healthGuard) {
+        const cap = Math.min(capG(f), MAX_ADDON_G, facts.portionG)
+        if (cap < 5) continue
+        rank = (per100 * cap) / 100
+      }
+      let i = ranked.length
+      while (i > 0 && ranked[i - 1].rank < rank) i--
+      if (i < 4) { ranked.splice(i, 0, { f, per100, rank }); ranked.length = Math.min(ranked.length, 4) }
+    }
+    if (healthGuard && driver !== 'kcal' && !(ranked[0]?.rank > 0.05 * target[driver])) { blocked.add(driver); continue }
     if (!ranked.length) break
 
-    // Un peu de variété : on pioche parmi les 4 plus denses.
-    const pick = pickWeighted(ranked.slice(0, 4), x => x.per100, rng)
+    // Un peu de variété : on pioche parmi les 4 mieux classés.
+    const pick = pickWeighted(ranked, x => x.rank, rng)
     const food = pick.f
     const kcalPer100 = food.energie_kcal || 0
     if (kcalPer100 <= 0) { used.add(foodKey(food)); continue }
@@ -462,9 +504,12 @@ function fillWithAddons(residual, target, foods, rng, excludeKeys = new Set()) {
       ? (res.kcal / kcalPer100) * 100
       : (res[driver] / pick.per100) * 100
     const gForKcal = (res.kcal / kcalPer100) * 100
-    const gPortionCap = getPortion(food).g * 2
+    // Avec des critères santé, une seule portion : ce sont surtout des aliments
+    // gras ou protéinés qui restent permis, à ne pas servir en double.
+    const gPortionCap = foodFacts(food).portionG * (healthGuard ? 1 : 2)
+    const gHealthCap = capG(food)
     let g = Math.min(gForDriver, gForKcal, MAX_ADDON_G, gPortionCap)
-    g = Math.round(g / 5) * 5
+    g = Math.min(Math.round(g / 5) * 5, Math.floor(gHealthCap / 5) * 5)
     if (g < 5) { used.add(foodKey(food)); continue }
 
     const f = g / 100
@@ -490,8 +535,24 @@ function fillWithAddons(residual, target, foods, rng, excludeKeys = new Set()) {
 
 const FIELD_BY_MACRO = { prot: 'proteines', gluc: 'glucides', lip: 'lipides', fibres: 'fibres', kcal: 'energie_kcal' }
 
-function foodKey(f) {
+export function foodKey(f) {
   return `${f._source || f.food_source || 'ciqual'}:${f.alim_code || f.id || f.food_ref_id || f.alim_nom || f.food_name}`
+}
+
+// Ce qu'on relit de chaque favori des milliers de fois par génération.
+const MEAT_FISH_LABEL = getCategoryLabel('viandes, oeufs, poissons')
+const factsCache = new WeakMap()
+function foodFacts(food) {
+  let facts = factsCache.get(food)
+  if (!facts) {
+    facts = {
+      key: foodKey(food), portionG: getPortion(food).g,
+      savoury: getCategoryLabel(food.categorie) === MEAT_FISH_LABEL && !/\b(oe|œ)ufs?\b/i.test(food.alim_nom || ''),
+    }
+    for (const k of ['proteines', 'glucides', 'lipides', 'fibres']) facts[k] = food[k] ?? 0
+    factsCache.set(food, facts)
+  }
+  return facts
 }
 
 // ── Manques vitamines / minéraux (favoris) ─────────────────────────────────
@@ -539,7 +600,7 @@ export function addMicroContribution(acc, item, { recettesById, templatesById })
 // Répartit 0..MAX_MICRO_ADDONS_PER_DAY favoris sur les repas non verrouillés du
 // jour pour combler les manques micro. Mute `usedAddonKeys` et les `items` /
 // `totals` / `score` des repas hôtes. Retourne les items ajoutés.
-export function fillDayMicros(dayMicros, hostMeals, foods, settings, rng, usedAddonKeys, remainKcal) {
+export function fillDayMicros(dayMicros, hostMeals, foods, settings, rng, usedAddonKeys, remainKcal, healthGuard = null) {
   const out = []
   let budget = remainKcal
   if (!hostMeals.length || budget <= MIN_RESIDUAL_KCAL || !foods.length) return out
@@ -549,13 +610,18 @@ export function fillDayMicros(dayMicros, hostMeals, foods, settings, rng, usedAd
     if (budget <= MIN_RESIDUAL_KCAL) break
     const gaps = getNutrientGaps(micros, settings, 40).filter(g => MICRO_FIELD_KEYS.has(g.field.key))
     if (!gaps.length) break
+    // Repas hôte = celui qui a le plus de marge calorique (on répartit).
+    const host = hostMeals.slice().sort((a, b) =>
+      (b.target.kcal - b.totals.kcal) - (a.target.kcal - a.totals.kcal))[0]
+    const loads = healthGuard ? healthGuard.mealLoads(host.items) : null
+    const capG = (f) => (healthGuard ? Math.floor(healthGuard.addonCapG(f, loads) / 5) * 5 : Infinity)
 
     let placed = false
     for (const g of gaps) {
       const missing = getGapAmount(micros, settings, g.field)
       if (!missing || missing <= 0) continue
       const ranked = foods
-        .filter(food => !usedAddonKeys.has(foodKey(food)))
+        .filter(food => !usedAddonKeys.has(foodFacts(food).key) && capG(food) >= 5)
         .map(food => ({ food, cov: gapCoverage(food, [{ field: g.field, missing }], budget) }))
         .filter(x => x.cov && x.cov.pct > 0 && x.cov.grams >= 5)
         .sort((a, b) => b.cov.pct - a.cov.pct)
@@ -564,7 +630,7 @@ export function fillDayMicros(dayMicros, hostMeals, foods, settings, rng, usedAd
       const pick = pickWeighted(ranked.slice(0, 4), x => x.cov.pct, rng)
       if (!pick) continue
       const food = pick.food
-      const gq = Math.max(5, Math.round(pick.cov.grams / 5) * 5)
+      const gq = Math.min(capG(food), Math.max(5, Math.round(pick.cov.grams / 5) * 5))
       const factor = gq / 100
       const macros = {
         kcal: (food.energie_kcal || 0) * factor,
@@ -573,9 +639,6 @@ export function fillDayMicros(dayMicros, hostMeals, foods, settings, rng, usedAd
         lip: (food.lipides || 0) * factor,
         fibres: (food.fibres || 0) * factor,
       }
-      // Repas hôte = celui qui a le plus de marge calorique (on répartit).
-      const host = hostMeals.slice().sort((a, b) =>
-        (b.target.kcal - b.totals.kcal) - (a.target.kcal - a.totals.kcal))[0]
       const item = {
         kind: 'ajout', food, nom: food.alim_nom || food.food_name,
         qty_g: gq, macros, micro: g.field.label,
@@ -647,6 +710,8 @@ function leftoverPortionPenalty(dayList, recettesById, templatesById) {
  * @param {boolean} [p.allowDoublePortions=true]  autoriser l'ajustement de portion (demi/double/triple) d'une brique sur un repas quand ça rapproche des cibles
  * @param {object} [p.settings]      settings (pour getNutrientGaps : goal_proteines / goal_fibres ; VNR micro = fixes)
  * @param {Array<string>} [p.bannedIds]  recettes / repas types interdits : exclus de tous les viviers, même imposées.
+ * @param {object|null} [p.healthGuard]  critères santé (createHealthGuard, plannerHealth.js) : filtrent les viviers,
+ *                                   bornent les portions et les aliments « en + ». Une recette imposée passe quand même.
  * @param {object} [p.options]       { seasonMode:'bonus'|'filter', seed:number, strictness:'strict'|'normal'|'loose', randomMode:boolean }
  *                                   randomMode : tirage au hasard parmi les recettes qui passent les filtres
  *                                   (catégorie, saison, temps, interdites) — aucune optimisation sur les macros :
@@ -662,10 +727,10 @@ export function buildMealPlan(p) {
     days, people = 1, season = null, mealConfig, recettes = [], repasTypes = [],
     favorites = [], mealTargets = {}, goalFibres = 0, includeRepasTypes = true,
     maxCookMinutes = null, fillMicros = true, allowDoublePortions = true,
-    settings = {}, options = {}, locked = {}, bannedIds = [],
+    settings = {}, options = {}, locked = {}, bannedIds = [], healthGuard = null,
   } = p
   const seasonMode = options.seasonMode === 'filter' ? 'filter' : 'bonus'
-  const vivierCtx = { recettes, repasTypes, season, seasonMode, includeRepasTypes, maxCookMinutes, bannedIds }
+  const vivierCtx = { recettes, repasTypes, season, seasonMode, includeRepasTypes, maxCookMinutes, bannedIds, healthGuard }
   const bannedSet = new Set(bannedIds || [])
   const randomMode = options.randomMode === true
   const rng = makeRng(options.seed || 1)
@@ -677,10 +742,15 @@ export function buildMealPlan(p) {
     kcalWeight: OVERSHOOT_KCAL_WEIGHT * strictness.overshootScale,
     macroWeight: OVERSHOOT_MACRO_WEIGHT * strictness.overshootScale,
   })
-  const scaleFit = (unitMacros, target) => bestPortionScale(unitMacros, target, { kcalCeiling: strictness.kcalCeiling })
+  const scaleFit = (unitMacros, target, limits) => bestPortionScale(unitMacros, target, { kcalCeiling: strictness.kcalCeiling, limits })
   const mealOvershootRatio = strictness.kcalCeiling + 0.02
   const warnings = []
-  const foods = favoriteFoods(favorites)
+  // Un favori dont on ne sait pas juger les critères n'est jamais ajouté.
+  const foods = favoriteFoods(favorites).filter(f => !healthGuard || healthGuard.addonCapG(f, null) > 0)
+  // Les critères santé poussent vers les favoris protéinés : pas de viande ni de
+  // poisson en complément d'un petit-déjeuner ou d'une collation.
+  const lightFoods = healthGuard ? foods.filter(f => !foodFacts(f).savoury) : foods
+  const addonFoodsFor = (meal) => (meal === 'Petit-déjeuner' || meal === 'Collation' ? lightFoods : foods)
   const recettesById = Object.fromEntries((recettes || []).map(r => [r.id, r]))
   const templatesById = Object.fromEntries((repasTypes || []).map(t => [t.id, t]))
 
@@ -714,13 +784,16 @@ export function buildMealPlan(p) {
     const chosen = []
     for (const id of wantPinned) {
       const fc = viv.find(c => c.id === id) || candidateFromId(id, vivierCtx)
+      if (fc && healthGuard && !fc.limits) fc.limits = healthGuard.check(id, key)
       if (fc && !chosen.some(x => x.id === fc.id)) chosen.push(fc)
     }
     pinnedByKey[key] = new Set(chosen.map(c => c.id))
 
     if (!viv.length && !chosen.length) {
       warnings.push(
-        maxCookMinutes
+        healthGuard
+          ? `Aucune recette « ${key} » ne passe tes critères santé : cet élément manque dans le plan. Assouplis un critère ou impose une recette.`
+          : maxCookMinutes
           ? `Aucune recette « ${key} » sous ${maxCookMinutes} min — augmente le temps de cuisine max ou impose une recette.`
           : `Aucune recette disponible pour « ${key} ».`,
       )
@@ -739,7 +812,7 @@ export function buildMealPlan(p) {
     // Mode aléatoire : pas de note macro, tous les candidats pèsent pareil.
     const scored = (randomMode ? viv.map(c => ({ c, dist: 0 })) : viv
       .map(c => {
-        const fit = scaleEligible ? scaleFit(c.macros, avgTarget) : null
+        const fit = scaleEligible ? scaleFit(c.macros, avgTarget, c.limits) : null
         const dist = fit ? fit.dist : macroDistance(c.macros, avgTarget)
         const overshoot = !scaleEligible && avgTarget.kcal > 0 && c.macros.kcal > avgTarget.kcal
           ? 0.6 * strictness.overshootScale * (c.macros.kcal - avgTarget.kcal) / avgTarget.kcal
@@ -752,7 +825,9 @@ export function buildMealPlan(p) {
     const nWanted = Math.max(...entries.map(e => e.slot.nbDifferentes || 1))
     const n = Math.max(1, nWanted, chosen.length)
     // Peu de choix dans cette catégorie → le plan a peu de marge pour ajuster.
-    if (!randomMode && viv.length >= 1 && viv.length < n + 2) {
+    if (healthGuard && viv.length < n) {
+      warnings.push(`Seulement ${viv.length} recette${viv.length > 1 ? 's' : ''} « ${key} » avec tes critères : tu les verras plusieurs fois.`)
+    } else if (!randomMode && !healthGuard && viv.length >= 1 && viv.length < n + 2) {
       warnings.push(
         `Peu de recettes « ${key} » (${viv.length}) — le plan a peu de marge pour coller aux calories. En ajouter quelques-unes, plutôt légères, améliorera le résultat.`,
       )
@@ -835,6 +910,7 @@ export function buildMealPlan(p) {
             portions: 1,
             portionG: cand.macros._portionG || null,
             macros: { ...cand.macros },
+            limits: cand.limits,
             unitMacros: { ...cand.macros }, // référence « 1 portion » (doublement / réglage manuel)
           })
         })
@@ -851,6 +927,7 @@ export function buildMealPlan(p) {
             if (it.kind !== 'recette' && it.kind !== 'repas_type') return
             if (!PORTION_SCALE_CATEGORIES.has(it.categorie)) return
             for (const scale of PORTION_SCALE_OPTIONS) {
+              if (!scaleAllowed(it.limits, scale)) continue
               // base1 contient déjà la brique à 1× : on retire cette part de
               // référence et on ajoute sa version à `scale` pour obtenir le
               // total du repas SI cette brique passait à `scale` portions.
@@ -867,6 +944,8 @@ export function buildMealPlan(p) {
           }
         }
 
+        for (const it of items) delete it.limits // interne au solveur
+
         const recipeTotals = items.reduce((acc, it) => addMacros(acc, it.macros), { ...EMPTY_MACROS })
         const residual = {
           kcal: target.kcal - recipeTotals.kcal,
@@ -875,7 +954,7 @@ export function buildMealPlan(p) {
           lip: target.lip - recipeTotals.lip,
           fibres: target.fibres - recipeTotals.fibres,
         }
-        const addons = randomMode ? [] : fillWithAddons(residual, target, foods, rng, usedAddonKeys)
+        const addons = randomMode ? [] : fillWithAddons(residual, target, addonFoodsFor(meal), rng, usedAddonKeys, healthGuard, items)
         for (const a of addons) usedAddonKeys.add(foodKey(a.food))
         const allItems = [...items, ...addons]
         const totals = allItems.reduce((acc, it) => addMacros(acc, it.macros), { ...EMPTY_MACROS })
@@ -897,7 +976,7 @@ export function buildMealPlan(p) {
         const hostMeals = dayMeals.filter(m => !lockedNames.has(m.meal))
         const dayKcalTarget = meals.reduce((s, mm) => s + mealTargetWithFibres(mealTargets, mm, goalFibres).kcal, 0)
         const dayKcalSoFar = dayMeals.reduce((s, m) => s + m.totals.kcal, 0)
-        fillDayMicros(dayMicros, hostMeals, foods, settings, rng, usedAddonKeys, dayKcalTarget - dayKcalSoFar)
+        fillDayMicros(dayMicros, hostMeals, foods, settings, rng, usedAddonKeys, dayKcalTarget - dayKcalSoFar, healthGuard)
       }
 
       const dayTarget = meals.reduce((acc, m) => addMacros(acc, mealTargetWithFibres(mealTargets, m, goalFibres)), { ...EMPTY_MACROS })
@@ -998,6 +1077,9 @@ export function buildMealPlan(p) {
 
   const weekTargets = dayList.reduce((acc, d) => addMacros(acc, d.target), { ...EMPTY_MACROS })
   const weekTotals = dayList.reduce((acc, d) => addMacros(acc, d.totals), { ...EMPTY_MACROS })
+  if (healthGuard && !randomMode && weekTargets.kcal > 0 && weekTotals.kcal < weekTargets.kcal * 0.85) {
+    warnings.push(`Avec ces critères, le plan reste sous tes calories : ${Math.round(weekTotals.kcal / days)} kcal par jour en moyenne pour un objectif de ${Math.round(weekTargets.kcal / days)}. Complète à la main ou assouplis un critère.`)
+  }
 
   return {
     days: dayList,

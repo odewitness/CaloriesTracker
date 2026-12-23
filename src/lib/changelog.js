@@ -8,6 +8,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-23',
+    title: 'Planifie ta semaine selon ta santé',
+    description: "Quand tu génères un plan, tu peux maintenant ne garder que des recettes à faible charge glycémique, faibles en FODMAP ou riches en fer, calcium, magnésium… et combiner ces critères. Tu vois tout de suite combien de recettes passent, puis la valeur de chacune dans le plan. L'écran est aussi plus court : les réglages que tu touches rarement tiennent en une ligne et s'ouvrent quand tu appuies dessus.",
+  },
+  {
+    date: '2026-12-23',
     title: 'Charge glycémique : beaucoup plus d\'aliments, et des portions conseillées',
     description: "Environ 1 300 aliments de plus ont maintenant une charge glycémique : farines, légumes, légumes secs, desserts, plats préparés… Tes recettes affichent donc beaucoup moins souvent « Incomplète ». Quand la valeur est une estimation, c'est écrit sur la fiche. Plus de 1 200 aliments ont aussi une « Portion conseillée », proposée quand tu les ajoutes.",
   },

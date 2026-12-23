@@ -13,7 +13,8 @@ import { RECIPE_CATEGORIES } from '../lib/recipeCategories'
 // écartée par les filtres du moment, et pourquoi.
 //
 // Props : recettes, repasTypes, config (filtres + pinnedIds + bannedIds),
-// plannedCategories (Set des catégories des briques prévues), onSetRule(id,
+// plannedCategories (Set des catégories des briques prévues), healthReasonOf(entity)
+// (critère santé non respecté, en clair, ou null), onSetRule(id,
 // 'pinned' | 'banned' | null), onClearAll(), onClose()
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -21,7 +22,7 @@ const normalize = (s) => (s || '').toLowerCase().normalize('NFD').replace(/\p{Di
 
 // Pourquoi une recette ne sortirait pas d'elle-même. `blocking` : même
 // imposée, elle ne peut pas entrer dans le plan.
-function exclusionReason(entity, kind, config, plannedCategories) {
+function exclusionReason(entity, kind, config, plannedCategories, healthReasonOf) {
   const macros = kind === 'recette' ? recipePortionMacros(entity) : templateServingMacros(entity)
   if (!macros || !(macros.kcal > 0)) {
     return { text: kind === 'recette' ? 'Sans poids ou sans valeurs nutritionnelles : ne peut pas être planifiée' : 'Sans aliment : ne peut pas être planifié', blocking: true }
@@ -31,6 +32,8 @@ function exclusionReason(entity, kind, config, plannedCategories) {
   if (!cats.some(c => plannedCategories.has(c))) {
     return { text: `Aucune brique « ${cats[0]} » dans tes repas`, blocking: true }
   }
+  const healthReason = healthReasonOf(entity)
+  if (healthReason) return { text: healthReason, blocking: false }
   if (kind === 'repas_type' && config.includeRepasTypes === false) return { text: 'Repas types non inclus', blocking: false }
   if (config.season && config.seasonMode === 'filter' && !(entity.saisons || []).includes(config.season)) {
     return { text: 'Hors saison', blocking: false }
@@ -64,7 +67,7 @@ function RuleButton({ active, color, bg, onClick, disabled, label, children }) {
   )
 }
 
-export default function PlannerRecipeRulesSheet({ recettes, repasTypes, config, plannedCategories, onSetRule, onClearAll, onClose }) {
+export default function PlannerRecipeRulesSheet({ recettes, repasTypes, config, plannedCategories, healthReasonOf, onSetRule, onClearAll, onClose }) {
   useBackButton(onClose)
   const [q, setQ] = useState('')
   const [view, setView] = useState('all') // 'all' | 'pinned' | 'banned'
@@ -77,9 +80,9 @@ export default function PlannerRecipeRulesSheet({ recettes, repasTypes, config, 
     ...recettes.map(e => ({ kind: 'recette', entity: e, macros: recipePortionMacros(e) })),
     ...repasTypes.map(e => ({ kind: 'repas_type', entity: e, macros: templateServingMacros(e) })),
   ]
-    .map(r => ({ ...r, reason: exclusionReason(r.entity, r.kind, config, plannedCategories) }))
+    .map(r => ({ ...r, reason: exclusionReason(r.entity, r.kind, config, plannedCategories, healthReasonOf) }))
     .sort((a, b) => a.entity.nom.localeCompare(b.entity.nom, 'fr')),
-  [recettes, repasTypes, config, plannedCategories])
+  [recettes, repasTypes, config, plannedCategories]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const availableCats = useMemo(() => {
     const present = new Set(rows.flatMap(r => r.entity.categories || []))

@@ -13,8 +13,14 @@ import { getCurrentSeason } from '../lib/seasons'
 import {
   buildMealPlan, defaultMealConfig, buildVivier, recomputePlanAggregates,
   recipePortionMacros, templateServingMacros, scaleMacros,
-  MICRO_COLUMN_KEYS,
+  MICRO_COLUMN_KEYS, addMicroContribution, favoriteFoods, foodKey,
 } from '../lib/mealPlanner'
+import {
+  NO_HEALTH, HEALTH_MINERALS, normalizeHealth, hasHealthCriteria, createHealthGuard, healthProfile,
+  recettePortionRows, repasTypePortionRows, checkHealth,
+} from '../lib/plannerHealth'
+import { useGlycemicContext } from './useGlycemic'
+import { useRowsFodmap } from './useFodmapProfile'
 import { planToPlannedRows, addDaysStr } from '../lib/mealPlannerApply'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -68,7 +74,7 @@ function normalizeConfig(c) {
     ]))
   }
   const banned = new Set(c.bannedIds || [])
-  return { ...c, mealConfig, pinnedIds: [...pinned].filter(id => !banned.has(id)) }
+  return { ...c, mealConfig, pinnedIds: [...pinned].filter(id => !banned.has(id)), health: normalizeHealth(c.health) }
 }
 
 // Place chaque recette imposée dans la brique de SA catégorie : la première de
@@ -135,10 +141,72 @@ function useRecipeMicros(userId, recettes) {
   return { microsByRecette: state.microsByRecette, loading: !!userId && state.source !== recettes }
 }
 
+// Un favori comme ligne d'aliment, à `qtyG` grammes (ses valeurs sont /100 g).
+function favoriteRow(food, qtyG) {
+  const f = qtyG / 100
+  const at = (v) => (v == null ? null : Number(v) * f)
+  const source = food._source || food.food_source || 'ciqual'
+  return {
+    food_name: food.alim_nom, food_source: source, qty_g: qtyG,
+    food_ref_id: (source === 'ciqual' ? food.alim_code : food.id) ?? food.food_ref_id ?? null,
+    glucides: at(food.glucides), fructose: at(food.fructose), glucose: at(food.glucose),
+    lactose: at(food.lactose), polyols: at(food.polyols),
+  }
+}
+
+// Charge glycémique, FODMAP et minéraux d'une portion de chaque recette et repas
+// type (voir plannerHealth.js), et des favoris que le plan peut ajouter.
+function useHealthProfiles(recettes, ingredientsByRecette, repasTypes, favorites) {
+  const recettesById = useMemo(() => Object.fromEntries(recettes.map(r => [r.id, r])), [recettes])
+  const templatesById = useMemo(() => Object.fromEntries(repasTypes.map(t => [t.id, t])), [repasTypes])
+  const rowsById = useMemo(() => new Map([
+    ...recettes.map(r => [r.id, recettePortionRows(r, ingredientsByRecette[r.id])]),
+    ...repasTypes.map(t => [t.id, repasTypePortionRows(t, recettesById, ingredientsByRecette)]),
+  ]), [recettes, repasTypes, recettesById, ingredientsByRecette])
+  const allRows = useMemo(
+    () => [...[...rowsById.values()].flat(), ...favoriteFoods(favorites).map(f => favoriteRow(f, 100))],
+    [rowsById, favorites],
+  )
+  const { ctx: glCtx, loading: loadingGl } = useGlycemicContext(allRows)
+  const { profileOf: fodmapProfileOf, loading: loadingFodmap, failed: fodmapFailed } = useRowsFodmap(allRows)
+  const loading = loadingGl || loadingFodmap
+
+  const profiles = useMemo(() => {
+    const out = new Map()
+    if (loading) return out
+    for (const [id, rows] of rowsById) {
+      const recette = recettesById[id]
+      const micros = {}
+      addMicroContribution(
+        micros,
+        { kind: recette ? 'recette' : 'repas_type', id, portions: 1, portionG: recette ? recipePortionMacros(recette)?._portionG : null },
+        { recettesById, templatesById },
+      )
+      const minerals = Object.fromEntries(HEALTH_MINERALS.map(f => [f.key, micros[f.key] || 0]))
+      out.set(id, healthProfile(rows, { glCtx, fodmapProfileOf, minerals }))
+    }
+    return out
+  }, [loading, rowsById, recettesById, templatesById, glCtx, fodmapProfileOf])
+
+  const foodProfileOf = useMemo(() => {
+    const cache = new Map()
+    return (food) => {
+      const key = foodKey(food)
+      if (!cache.has(key)) {
+        const at = (g) => healthProfile([favoriteRow(food, g)], { glCtx, fodmapProfileOf })
+        cache.set(key, { per100: at(100), small: at(1) })
+      }
+      return cache.get(key)
+    }
+  }, [glCtx, fodmapProfileOf])
+
+  return { profiles, foodProfileOf, loading, fodmapFailed }
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 export function useMealPlanner({ defaultStartDate } = {}) {
   const { user } = useAuth()
-  const { recettes, loading: loadingRecipes } = useRecipes()
+  const { recettes, ingredientsByRecette, loading: loadingRecipes } = useRecipes()
   const { repasTypes, loading: loadingTemplates } = useMealTemplatesList()
   const { favorites, loading: loadingFav } = useFavorites()
   const { settings, loading: loadingSettings } = useSettings()
@@ -151,7 +219,11 @@ export function useMealPlanner({ defaultStartDate } = {}) {
     [recettes, microsByRecette],
   )
 
-  const dataLoading = loadingMicros || loadingRecipes || loadingTemplates || loadingFav || loadingSettings
+  const {
+    profiles: healthProfiles, foodProfileOf, loading: loadingHealth, fodmapFailed,
+  } = useHealthProfiles(recettesWithMicros, ingredientsByRecette, repasTypes, favorites)
+
+  const dataLoading = loadingHealth || loadingMicros || loadingRecipes || loadingTemplates || loadingFav || loadingSettings
 
   const globalEnabled = useMemo(
     () => ({ ...MEAL_ENABLED_DEFAULTS, ...(settings?.meal_enabled || {}) }),
@@ -175,6 +247,7 @@ export function useMealPlanner({ defaultStartDate } = {}) {
     randomMode: false,    // true : recettes tirées au hasard, sans tenir compte des macros
     bannedIds: [],        // recettes / repas types interdits (jamais tirés)
     pinnedIds: [],        // recettes / repas types imposés (forcément dans le plan)
+    health: NO_HEALTH,    // critères santé : { gl, fodmap, minerals }, voir plannerHealth.js
     mealConfig: null,     // rempli au premier rendu utile (voir effectiveConfig)
     excludedMeals: [],    // repas exclus de CE plan (sans toucher meal_enabled global)
     forcedMeals: [],      // Collation désactivée dans le profil mais incluse dans CE plan
@@ -232,10 +305,16 @@ export function useMealPlanner({ defaultStartDate } = {}) {
   }, [baseMealConfig, excludedSet, config.pinnedIds, entityById])
   const effectiveMealConfig = pinPlacement.mealConfig
 
+  const health = config.health || NO_HEALTH
+  const healthGuard = useMemo(
+    () => createHealthGuard(health, { profileOf: id => healthProfiles.get(id), foodProfileOf }),
+    [health, healthProfiles, foodProfileOf],
+  )
+
   // Recettes réellement tirables par catégorie prévue, avec les filtres du
-  // moment (saison, temps, repas types, interdites) — affiché à côté de chaque
+  // moment (critères santé, saison, temps, repas types, interdites) — affiché à côté de chaque
   // brique et en pied d'écran pour voir l'effet des filtres avant de générer.
-  const possibleByCategory = useMemo(() => {
+  const beforeHealthByCategory = useMemo(() => {
     const out = {}
     for (const slots of Object.values(effectiveMealConfig)) {
       for (const s of slots) {
@@ -250,6 +329,14 @@ export function useMealPlanner({ defaultStartDate } = {}) {
     }
     return out
   }, [effectiveMealConfig, recettes, repasTypes, config.season, config.seasonMode, config.includeRepasTypes, config.maxCookMinutes, config.bannedIds])
+  const possibleByCategory = useMemo(() => (healthGuard
+    ? Object.fromEntries(Object.entries(beforeHealthByCategory).map(([cat, ids]) => [cat, ids.filter(id => healthGuard.check(id, cat).ok)]))
+    : beforeHealthByCategory), [beforeHealthByCategory, healthGuard])
+  // Combien de recettes passeraient ces critères-là, pris seuls (les autres
+  // filtres restant appliqués) : affiché à côté de chaque critère.
+  const countForHealth = useCallback((criteria) => new Set(
+    Object.entries(beforeHealthByCategory).flatMap(([cat, ids]) => ids.filter(id => checkHealth(healthProfiles.get(id), criteria, cat).ok)),
+  ).size, [beforeHealthByCategory, healthProfiles])
   const possibleCount = useMemo(
     () => new Set(Object.values(possibleByCategory).flat()).size,
     [possibleByCategory],
@@ -360,11 +447,12 @@ export function useMealPlanner({ defaultStartDate } = {}) {
       fillMicros: config.fillMicros !== false,
       allowDoublePortions: config.allowDoublePortions !== false,
       bannedIds: config.bannedIds || [],
+      healthGuard,
       settings,
       options: { seasonMode: config.seasonMode, seed, strictness: config.macroStrictness, randomMode: config.randomMode === true },
       locked,
     })
-  }, [config, effectiveMealConfig, mealTargets, recettesWithMicros, repasTypes, favorites, settings, plan, lockedKeys])
+  }, [config, effectiveMealConfig, mealTargets, recettesWithMicros, repasTypes, favorites, settings, plan, lockedKeys, healthGuard])
 
   const runGenerate = useCallback((baseSeed) => {
     setGenerating(true)
@@ -452,11 +540,12 @@ export function useMealPlanner({ defaultStartDate } = {}) {
       includeRepasTypes: config.includeRepasTypes !== false,
       maxCookMinutes: config.maxCookMinutes || null,
       bannedIds: config.bannedIds || [],
+      healthGuard,
     })
       .filter(c => c.id !== it.id && !usedToday.has(c.id))
       .map(c => ({ id: c.id, nom: c.nom, kind: c.kind }))
       .sort((a, b) => a.nom.localeCompare(b.nom, 'fr'))
-  }, [plan, recettes, repasTypes, config.season, config.seasonMode, config.includeRepasTypes, config.maxCookMinutes, config.bannedIds])
+  }, [plan, recettes, repasTypes, config.season, config.seasonMode, config.includeRepasTypes, config.maxCookMinutes, config.bannedIds, healthGuard])
 
   const swapItem = useCallback((dayIndex, meal, itemIndex, candidateId) => {
     const rec = recettes.find(r => r.id === candidateId)
@@ -629,6 +718,12 @@ export function useMealPlanner({ defaultStartDate } = {}) {
     pinnedByCategory: pinPlacement.byCat,
     possibleByCategory,
     possibleCount,
+    hasHealth: hasHealthCriteria(health),
+    healthGuard,
+    healthProfiles,
+    foodProfileOf,
+    countForHealth,
+    fodmapFailed,
     // plan
     plan,
     generating,
