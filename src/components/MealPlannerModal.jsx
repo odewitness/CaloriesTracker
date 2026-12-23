@@ -653,12 +653,6 @@ function ConfigView({ planner, savedPlans, onLoadPlan, onRenamePlan, onDeletePla
                   label="Ajuster les portions"
                   hint="Une demi-part ou une part et demie quand ça rapproche de tes objectifs."
                 />
-                <ToggleRow
-                  checked={config.fillMicros !== false}
-                  onChange={v => setConfig({ fillMicros: v })}
-                  label="Compléter vitamines et minéraux"
-                  hint="Ajoute un ou deux de tes favoris quand il manque quelque chose dans la journée."
-                />
               </div>
             )}
           </SettingRow>
@@ -747,6 +741,14 @@ function ConfigView({ planner, savedPlans, onLoadPlan, onRenamePlan, onDeletePla
               onChange={v => setConfig({ includeRepasTypes: v })}
               label="Piocher aussi dans mes repas types"
             />
+            {!randomMode && (
+              <ToggleRow
+                checked={config.fillMicros !== false}
+                onChange={v => setConfig({ fillMicros: v })}
+                label="Ajouter des aliments favoris"
+                hint="Pour compléter les calories, les macros et les vitamines. Désactivé, le plan ne contient que tes recettes et repas types."
+              />
+            )}
           </div>
         </div>
       </ConfigSection>

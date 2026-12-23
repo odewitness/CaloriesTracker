@@ -100,6 +100,17 @@ describe('plan avec critères', () => {
     }
   })
 
+  it('sans ajout autorisé, le plan ne contient que des recettes', () => {
+    for (const h of [NO_HEALTH, health({ gl: 'low' })]) {
+      for (const seed of [1, 2, 3]) {
+        const { plan: p } = plan(h, { options: { seed }, addFoods: false, fillMicros: true })
+        const items = p.days.flatMap(d => d.meals).flatMap(m => m.items)
+        expect(items.length).toBeGreaterThan(0)
+        expect(items.some(i => i.kind === 'ajout')).toBe(false)
+      }
+    }
+  })
+
   it('sans critère, le même plan ajoute librement', () => {
     const { plan: p } = plan(NO_HEALTH, { options: { seed: 1 } })
     expect(p.days.flatMap(d => d.meals).flatMap(m => m.items).some(i => (i.portions || 1) > 1 || i.nom === 'Pain')).toBe(true)

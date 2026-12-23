@@ -241,7 +241,7 @@ export function useMealPlanner({ defaultStartDate } = {}) {
     seasonMode: 'bonus', // 'bonus' | 'filter'
     includeRepasTypes: true, // inclure les repas types dans les viviers
     maxCookMinutes: null, // temps prépa + cuisson max (min) ; null = pas de filtre
-    fillMicros: true,     // compléter les manques vitamines / minéraux du jour
+    fillMicros: true,     // ajouter des favoris hors recettes (calories, macros, vitamines) ; nom gardé pour les réglages déjà enregistrés
     allowDoublePortions: true, // autoriser plusieurs portions d'un même plat sur un repas
     macroStrictness: 'normal', // 'strict' | 'normal' | 'loose' — précision aux macros, voir mealPlanner.js
     randomMode: false,    // true : recettes tirées au hasard, sans tenir compte des macros
@@ -444,7 +444,7 @@ export function useMealPlanner({ defaultStartDate } = {}) {
       goalFibres: settings?.goal_fibres || 0,
       includeRepasTypes: config.includeRepasTypes !== false,
       maxCookMinutes: config.maxCookMinutes || null,
-      fillMicros: config.fillMicros !== false,
+      addFoods: config.fillMicros !== false,
       allowDoublePortions: config.allowDoublePortions !== false,
       bannedIds: config.bannedIds || [],
       healthGuard,

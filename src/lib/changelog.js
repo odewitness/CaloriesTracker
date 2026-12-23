@@ -8,6 +8,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-23',
+    title: 'Un plan avec seulement tes recettes',
+    description: "Dans le planificateur, le réglage « Ajouter des aliments favoris » décide maintenant de tous les ajouts. Si tu le désactives, ton plan ne contient que tes recettes et repas types : avant, des aliments pouvaient quand même s'ajouter pour compléter les calories.",
+  },
+  {
+    date: '2026-12-23',
     title: 'Planifie ta semaine selon ta santé',
     description: "Quand tu génères un plan, tu peux maintenant ne garder que des recettes à faible charge glycémique, faibles en FODMAP ou riches en fer, calcium, magnésium… et combiner ces critères. Tu vois tout de suite combien de recettes passent, puis la valeur de chacune dans le plan. L'écran est aussi plus court : les réglages que tu touches rarement tiennent en une ligne et s'ouvrent quand tu appuies dessus.",
   },

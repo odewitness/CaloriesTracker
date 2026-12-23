@@ -706,6 +706,7 @@ function leftoverPortionPenalty(dayList, recettesById, templatesById) {
  * @param {number} [p.goalFibres=0]  settings.goal_fibres
  * @param {boolean} [p.includeRepasTypes=true]  inclure les repas types dans les viviers
  * @param {number|null} [p.maxCookMinutes=null]  temps prépa + cuisson max (min) ; null = pas de filtre
+ * @param {boolean} [p.addFoods=true]  ajouter des favoris hors recettes (calories / macros ET vitamines) ; false = que des recettes
  * @param {boolean} [p.fillMicros=true]  compléter les manques vitamines / minéraux du jour avec des favoris
  * @param {boolean} [p.allowDoublePortions=true]  autoriser l'ajustement de portion (demi/double/triple) d'une brique sur un repas quand ça rapproche des cibles
  * @param {object} [p.settings]      settings (pour getNutrientGaps : goal_proteines / goal_fibres ; VNR micro = fixes)
@@ -726,7 +727,7 @@ export function buildMealPlan(p) {
   const {
     days, people = 1, season = null, mealConfig, recettes = [], repasTypes = [],
     favorites = [], mealTargets = {}, goalFibres = 0, includeRepasTypes = true,
-    maxCookMinutes = null, fillMicros = true, allowDoublePortions = true,
+    maxCookMinutes = null, addFoods = true, fillMicros = true, allowDoublePortions = true,
     settings = {}, options = {}, locked = {}, bannedIds = [], healthGuard = null,
   } = p
   const seasonMode = options.seasonMode === 'filter' ? 'filter' : 'bonus'
@@ -954,7 +955,7 @@ export function buildMealPlan(p) {
           lip: target.lip - recipeTotals.lip,
           fibres: target.fibres - recipeTotals.fibres,
         }
-        const addons = randomMode ? [] : fillWithAddons(residual, target, addonFoodsFor(meal), rng, usedAddonKeys, healthGuard, items)
+        const addons = randomMode || !addFoods ? [] : fillWithAddons(residual, target, addonFoodsFor(meal), rng, usedAddonKeys, healthGuard, items)
         for (const a of addons) usedAddonKeys.add(foodKey(a.food))
         const allItems = [...items, ...addons]
         const totals = allItems.reduce((acc, it) => addMacros(acc, it.macros), { ...EMPTY_MACROS })
@@ -967,7 +968,7 @@ export function buildMealPlan(p) {
       // Passe vitamines / minéraux : on répartit 0..2 favoris sur les repas non
       // verrouillés du jour pour combler les manques micro, sans déborder les
       // calories restantes de la journée.
-      if (fillMicros && !randomMode) {
+      if (addFoods && fillMicros && !randomMode) {
         const dayMicros = {}
         for (const m of dayMeals) {
           for (const it of m.items) addMicroContribution(dayMicros, it, { recettesById, templatesById })
@@ -1077,8 +1078,10 @@ export function buildMealPlan(p) {
 
   const weekTargets = dayList.reduce((acc, d) => addMacros(acc, d.target), { ...EMPTY_MACROS })
   const weekTotals = dayList.reduce((acc, d) => addMacros(acc, d.totals), { ...EMPTY_MACROS })
-  if (healthGuard && !randomMode && weekTargets.kcal > 0 && weekTotals.kcal < weekTargets.kcal * 0.85) {
-    warnings.push(`Avec ces critères, le plan reste sous tes calories : ${Math.round(weekTotals.kcal / days)} kcal par jour en moyenne pour un objectif de ${Math.round(weekTargets.kcal / days)}. Complète à la main ou assouplis un critère.`)
+  if ((healthGuard || !addFoods) && !randomMode && weekTargets.kcal > 0 && weekTotals.kcal < weekTargets.kcal * 0.85) {
+    const why = healthGuard ? 'Avec ces critères' : 'Avec seulement tes recettes'
+    const fix = healthGuard ? 'Complète à la main ou assouplis un critère.' : 'Complète à la main, ou autorise l’ajout de tes favoris dans les réglages.'
+    warnings.push(`${why}, le plan reste sous tes calories : ${Math.round(weekTotals.kcal / days)} kcal par jour en moyenne pour un objectif de ${Math.round(weekTargets.kcal / days)}. ${fix}`)
   }
 
   return {

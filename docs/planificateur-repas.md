@@ -659,6 +659,10 @@ petit-déjeuner ou en collation).
 repas de plusieurs éléments dépasse le repère une fois additionné, et message si
 le plan reste 15 % sous les calories.
 
+**« Ajouter des aliments favoris »** (`config.fillMicros`, nom gardé pour les
+réglages enregistrés ; `addFoods` dans le solveur) coupe tous les ajouts :
+calories, macros et vitamines. Avant, il ne coupait que les vitamines.
+
 **Connu** : sans critère, `fillWithAddons` n'ajoute rien quand c'est une macro qui
 manque (`rawValue` y recevait une clé au lieu d'un champ). Comportement laissé
 tel quel (`targetsMacros`) pour ne pas changer les plans habituels.
