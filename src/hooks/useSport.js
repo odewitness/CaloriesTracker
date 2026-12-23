@@ -30,7 +30,7 @@ export function useSport(dateStr) {
   const load = useCallback(async () => {
     if (!user?.id || !start || !end) { setRows([]); setPasRows([]); setLoading(false); return }
     setLoading(true)
-    const [{ data: act }, { data: pas }] = await Promise.all([
+    const [{ data: act, error: actError }, { data: pas, error: pasError }] = await Promise.all([
       supabase
         .from('activites_sport')
         .select('*')
@@ -45,8 +45,8 @@ export function useSport(dateStr) {
         .gte('date', start)
         .lte('date', end),
     ])
-    setRows(act || [])
-    setPasRows(pas || [])
+    if (!actError) setRows(act || [])
+    if (!pasError) setPasRows(pas || [])
     setLoading(false)
   }, [user?.id, start, end])
 

@@ -25,6 +25,11 @@ function subscribe(notify) {
 }
 export const useReadFailed = () => useSyncExternalStore(subscribe, hasReadFailed)
 
+// Heure du dernier enregistrement réussi ou tenté : sert à savoir si des
+// données déjà affichées ont pu vieillir (voir DaySlot dans TodayPage).
+let lastWriteAt = 0
+export const getLastWriteAt = () => lastWriteAt
+
 const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms))
 
 // Enveloppe fetch : une lecture de table (GET) qui échoue est retentée une fois
@@ -34,7 +39,13 @@ export function createTrackedFetch(baseFetch, { retryDelayMs = RETRY_DELAY_MS } 
   return async (input, init) => {
     const url = typeof input === 'string' ? input : (input?.url || String(input))
     const isRead = (init?.method || 'GET').toUpperCase() === 'GET' && url.includes('/rest/v1/')
-    if (!isRead) return baseFetch(input, init)
+    if (!isRead) {
+      try {
+        return await baseFetch(input, init)
+      } finally {
+        if (url.includes('/rest/v1/')) lastWriteAt = Date.now()
+      }
+    }
 
     const attempt = async () => {
       try {

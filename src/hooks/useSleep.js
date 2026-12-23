@@ -29,14 +29,14 @@ export function useSleep(dateStr) {
   const load = useCallback(async () => {
     if (!user?.id || !d) { setRows([]); setLoading(false); return }
     setLoading(true)
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('sommeil')
       .select('*')
       .eq('user_id', user.id)
       .gte('date', from)
       .lte('date', d)
       .order('date', { ascending: true })
-    setRows(data || [])
+    if (!error) setRows(data || [])
     setLoading(false)
   }, [user?.id, d, from])
 

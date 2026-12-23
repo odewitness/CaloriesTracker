@@ -8,6 +8,16 @@
 export const CHANGELOG = [
   {
     date: '2026-12-23',
+    title: 'Passer d’un jour à l’autre, plus fluide',
+    description: "Le glissement entre les jours suit mieux ton doigt, et le jour voisin est déjà prêt quand tu arrives dessus. Faire défiler la page ne change plus de jour par erreur. La page du jour s'ouvre aussi avec moins de données à charger.",
+  },
+  {
+    date: '2026-12-23',
+    title: 'Tu peux zoomer',
+    description: "Écarte deux doigts pour agrandir n'importe quel écran, par exemple pour lire un petit texte.",
+  },
+  {
+    date: '2026-12-23',
     title: 'Plus de suppression par erreur',
     description: "L'app te demande maintenant confirmation avant de supprimer une liste de courses, une recette, un repas type, un aliment, un relevé, une séance, une nuit, un partage ou une amie.",
   },

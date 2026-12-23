@@ -54,13 +54,13 @@ export function usePlannedMealsForDate(date) {
   const fetchDay = useCallback(async () => {
     if (!user?.id || !dateStr) { setRepas([]); setLoading(false); return }
     setLoading(true)
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('repas_planifies')
       .select('*')
       .eq('user_id', user.id)
       .eq('date', dateStr)
       .order('created_at', { ascending: true })
-    setRepas(data || [])
+    setRepas(prev => (error ? prev.filter(r => r.date === dateStr) : data || []))
     setLoading(false)
   }, [user?.id, dateStr])
 

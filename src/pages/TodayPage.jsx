@@ -1,5 +1,5 @@
-import React, { useState, useMemo, useRef, useCallback, useEffect } from 'react'
-import { createPortal } from 'react-dom'
+import React, { useState, useMemo, useRef, useCallback, useEffect, useLayoutEffect } from 'react'
+import { createPortal, flushSync } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
 import TodayOverviewCard from '../components/TodayOverviewCard'
@@ -51,6 +51,7 @@ import { TodayDataProvider, useTodayData } from '../lib/TodayDataContext'
 import { useAuth } from '../lib/AuthContext'
 import { useToast } from '../lib/toast'
 import { useConfirm } from '../lib/confirm'
+import { getLastWriteAt } from '../lib/connection'
 import { usePlannedMealsForDate, deletePlannedMeal, deletePlannedMealSeries, markAsEaten } from '../hooks/usePlannedMeals'
 import { computeMealTargets, computeTotals, computeCalorieNeeds, MEALS_ORDER as MEALS } from '../lib/nutrients'
 import { getNutrientGaps, getGapAmount } from '../lib/ciqualExplorer'
@@ -86,7 +87,11 @@ function mealForCurrentHour() {
 }
 
 // ── Contenu d'un slot jour ─────────────────────────────────────────────────
-function DaySlot({ date, onOpenModal, onOpenDetail, onOpenSource, onNavigate, focusParam }) {
+// Clé = la date (voir TodayPage) : en changeant de jour, les slots voisins déjà
+// chargés sont gardés tels quels, seul le nouveau jour au bout est créé.
+const REVALIDATE_AFTER_MS = 60_000
+
+const DaySlot = React.memo(function DaySlot({ date, active, onOpenModal, onOpenDetail, onOpenSource, onNavigate, focusParam, onFocusHandled }) {
   const toast = useToast()
   const confirm = useConfirm()
   const { user } = useAuth()
@@ -95,7 +100,7 @@ function DaySlot({ date, onOpenModal, onOpenDetail, onOpenSource, onNavigate, fo
   const { entries, loading, addEntry, deleteEntry, updateEntry, refetch: refetchJournal } = useJournal(dateStr)
   const { excluded, toggle: toggleExcluded } = useExcludedDay(dateStr)
   const { override: collationOverride, setOverride: setCollationOverride } = useCollationDay(dateStr)
-  const { activites: sportActivites, week: sportWeek, pasJour, setPas, add: addSport, update: updateSport, remove: removeSport } = useSport(dateStr)
+  const { activites: sportActivites, week: sportWeek, pasJour, setPas, add: addSport, update: updateSport, remove: removeSport, refetch: refetchSport } = useSport(dateStr)
   const isStoolTracker = user?.id === STOOL_TRACKER_USER_ID
   const { entries: stoolEntries, add: addStool, update: updateStool, remove: removeStool } = useSelles(dateStr)
   const { lieux: stoolLieux, ensureLieu: ensureStoolLieu } = useLieuxSelles()
@@ -103,9 +108,27 @@ function DaySlot({ date, onOpenModal, onOpenDetail, onOpenSource, onNavigate, fo
   const { repas: repasPlanifies, refetch: refetchPlanifies } = usePlannedMealsForDate(dateStr)
   // Nuit rattachée à la date du réveil : la carte du jour D montre la nuit
   // qui s'est terminée le matin de D (voir src/lib/sleep.js).
-  const { night: sleepNight, nights: sleepNights, save: saveSleep, update: updateSleep, remove: removeSleep } = useSleep(dateStr)
+  const { night: sleepNight, nights: sleepNights, save: saveSleep, update: updateSleep, remove: removeSleep, refetch: refetchSleep } = useSleep(dateStr)
   const sleepUsual = useMemo(() => usualTimes(sleepNights, dateStr), [sleepNights, dateStr])
   const isFutureDay = dateStr > fmt(new Date())
+
+  // Un jour voisin chargé d'avance peut dater : s'il y a eu un enregistrement
+  // depuis (repas planifié pour demain, séance comptée dans la semaine…), on le
+  // relit quand il devient le jour affiché, sans vider l'écran.
+  const loadedAtRef = useRef(Date.now())
+  const wasActiveRef = useRef(active)
+  useEffect(() => {
+    const becameActive = active && !wasActiveRef.current
+    wasActiveRef.current = active
+    if (!becameActive) return
+    const loadedAt = loadedAtRef.current
+    if (getLastWriteAt() < loadedAt && Date.now() - loadedAt < REVALIDATE_AFTER_MS) return
+    loadedAtRef.current = Date.now()
+    refetchJournal()
+    refetchPlanifies()
+    refetchSport()
+    refetchSleep()
+  }, [active, refetchJournal, refetchPlanifies, refetchSport, refetchSleep])
 
   // Données non datées, montées une seule fois pour les 3 slots (voir
   // TodayDataContext). Destructuration identique à l'ancien appel direct des
@@ -477,6 +500,7 @@ function DaySlot({ date, onOpenModal, onOpenDetail, onOpenSource, onNavigate, fo
   useEffect(() => {
     if (!focusParam || !isToday || focusHandledRef.current) return
     focusHandledRef.current = true
+    onFocusHandled?.()
     if (focusParam === 'water') {
       setTimeout(() => {
         document.getElementById('today-water-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
@@ -927,6 +951,26 @@ function DaySlot({ date, onOpenModal, onOpenDetail, onOpenSource, onNavigate, fo
       )}
     </div>
   )
+})
+
+// ── Slider des jours ───────────────────────────────────────────────────────
+const SLIDE_MS = 280
+const SLIDE_TRANSITION = `transform ${SLIDE_MS}ms cubic-bezier(.25,.46,.45,.94)`
+const SWIPE_THRESHOLD = 0.15     // part de la largeur à parcourir pour changer de jour
+const DIRECTION_MIN_PX = 4       // déplacement avant de trancher vertical / horizontal
+const NEIGHBORS_DELAY_MS = 1200
+
+// 3 slots de la largeur de l'écran : au repos, celui du milieu est visible.
+const slideTransform = (px) => `translateX(calc(-100% / 3 + ${px}px))`
+const SLIDER_STYLE = {
+  display: 'flex', width: '300%', height: '100%',
+  transform: slideTransform(0), willChange: 'transform',
+}
+
+// Doigt vers la gauche → lendemain (1), vers la droite → veille (-1).
+function swipeDirection(dx, width) {
+  if (!width || Math.abs(dx) <= width * SWIPE_THRESHOLD) return 0
+  return dx < 0 ? 1 : -1
 }
 
 // ── Page principale ────────────────────────────────────────────────────────
@@ -953,7 +997,7 @@ export default function TodayPage() {
   // de suite pour ne pas se redéclencher (ex. remontage via `journalVersion`).
   const location = useLocation()
   const navigateTo = useNavigate()
-  const [focusParam] = useState(() => new URLSearchParams(location.search).get('focus'))
+  const [focusParam, setFocusParam] = useState(() => new URLSearchParams(location.search).get('focus'))
   useEffect(() => {
     if (!focusParam) return
     navigateTo('/today', { replace: true })
@@ -989,139 +1033,133 @@ export default function TodayPage() {
     }
   }, [overlayOpen])
 
+  const handleFocusHandled = useCallback(() => setFocusParam(null), [])
+
   // ── Swipe ───────────────────────────────────────────────────────────────
-  const touchStartX = useRef(null)
-  const touchStartY = useRef(null)
-  const isHorizontal = useRef(false)
-  const [dragPx, setDragPx] = useState(0)
-  const [animating, setAnimating] = useState(false)
-  // settled = true → on vient de finir une nav, on bloque la transition le temps du reset
-  const settled = useRef(false)
-  const SWIPE_THRESHOLD = 0.15  // 15% de la largeur écran
-
+  // Le doigt déplace le slider directement dans le DOM, sans passer par un état
+  // React : sinon les trois jours étaient recalculés à chaque pixel. Seul
+  // `preview` (jour voisin annoncé dans l'en-tête) déclenche un rendu.
   const wrapperRef = useRef(null)
+  const sliderRef = useRef(null)
+  const drag = useRef(null)        // { x, y, dx, horizontal } pendant un geste
+  const pendingNav = useRef(null)  // { timer, dir } pendant l'animation de bascule
+  const [preview, setPreview] = useState(0) // -1 veille, 0 jour affiché, 1 lendemain
 
-  // Largeur du viewport, suivie explicitement : elle sert à convertir le drag
-  // en % et à calculer les seuils de bascule. Lue en direct via
-  // window.innerWidth, elle restait figée après une rotation d'écran
-  // (tablette/desktop surtout) → slider mal positionné jusqu'au swipe suivant.
-  const [viewportW, setViewportW] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth : 0
+  const dateStr = fmt(date)
+  const [datePrev, dateNext] = useMemo(
+    () => [dateOffset(date, -1), dateOffset(date, 1)],
+    [date],
   )
-  useEffect(() => {
-    const onResize = () => setViewportW(window.innerWidth)
-    window.addEventListener('resize', onResize)
-    window.addEventListener('orientationchange', onResize)
-    return () => {
-      window.removeEventListener('resize', onResize)
-      window.removeEventListener('orientationchange', onResize)
-    }
+
+  const moveSlider = useCallback((px, animate = false) => {
+    const el = sliderRef.current
+    if (!el) return
+    if (animate) el.getBoundingClientRect() // fixe la position de départ de l'animation
+    el.style.transition = animate ? SLIDE_TRANSITION : 'none'
+    el.style.transform = slideTransform(px)
   }, [])
 
+  // Le nouveau jour est rendu au centre : on recentre dans le même affichage,
+  // sans saut visible.
+  useLayoutEffect(() => { moveSlider(0) }, [dateStr, moveSlider])
+
+  const finishNav = useCallback(() => {
+    const pending = pendingNav.current
+    if (!pending) return
+    clearTimeout(pending.timer)
+    pendingNav.current = null
+    // Tout de suite, pour que le slider soit recentré avant un geste enchaîné.
+    flushSync(() => {
+      setPreview(0)
+      setDate(d => dateOffset(d, pending.dir))
+    })
+  }, [])
+  useEffect(() => () => clearTimeout(pendingNav.current?.timer), [])
+
+  // dir = -1 (jour précédent) | 1 (jour suivant) | 0 (retour à aujourd'hui)
+  const navigate = useCallback((dir) => {
+    if (dir === 0) {
+      clearTimeout(pendingNav.current?.timer)
+      pendingNav.current = null
+      setPreview(0)
+      moveSlider(0)
+      setDate(new Date())
+      return
+    }
+    finishNav()
+    hapticNav()
+    setPreview(dir)
+    moveSlider(-dir * (wrapperRef.current?.clientWidth || 0), true)
+    pendingNav.current = { dir, timer: setTimeout(finishNav, SLIDE_MS) }
+  }, [finishNav, moveSlider])
+
+  // Les jours voisins ne se chargent qu'une fois la page du jour affichée, ou
+  // dès que le doigt se pose.
+  const [neighborsReady, setNeighborsReady] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setNeighborsReady(true), NEIGHBORS_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [])
+
+  const cancelDrag = useCallback(() => {
+    if (drag.current?.horizontal) {
+      moveSlider(0, true)
+      setPreview(0)
+    }
+    drag.current = null
+  }, [moveSlider])
+
   const onTouchStart = useCallback((e) => {
+    setNeighborsReady(true)
+    // Deux doigts, ou page zoomée : le geste sert à zoomer ou à se déplacer.
+    if (e.touches.length > 1 || (window.visualViewport?.scale || 1) > 1.01) { cancelDrag(); return }
     // Si le geste démarre dans une bande qui défile horizontalement (ex. les
     // pastilles de nutriments de "À combler aujourd'hui"), on laisse ce
     // défilement natif se faire : sinon le swipe de jour le capte et on
     // change de jour au lieu de faire défiler les pastilles.
     const scroller = e.target?.closest?.('.chip-scroller')
-    if (scroller && scroller.scrollWidth > scroller.clientWidth + 1) {
-      touchStartX.current = null
-      isHorizontal.current = false
-      return
-    }
-    touchStartX.current = e.touches[0].clientX
-    touchStartY.current = e.touches[0].clientY
-    isHorizontal.current = false
-    setDragPx(0)
-  }, [])
+    if (scroller && scroller.scrollWidth > scroller.clientWidth + 1) { drag.current = null; return }
+    finishNav() // geste enchaîné avant la fin de l'animation précédente
+    drag.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, horizontal: false }
+  }, [cancelDrag, finishNav])
 
-  // onTouchMove doit être non-passif pour pouvoir appeler preventDefault()
-  // → on l'attache manuellement via useEffect
-  const onTouchMove = useCallback((e) => {
-    if (touchStartX.current === null) return
-    const dx = e.touches[0].clientX - touchStartX.current
-    const dy = e.touches[0].clientY - touchStartY.current
-    if (!isHorizontal.current) {
-      if (Math.abs(dy) > Math.abs(dx)) return   // geste vertical → scroll normal
-      isHorizontal.current = true
-    }
-    e.preventDefault()   // bloque le scroll seulement si horizontal confirmé
-    setDragPx(dx)
-  }, [])
-
-  // Attache touchmove avec { passive: false } pour que preventDefault() fonctionne
-  React.useEffect(() => {
+  // Attaché à la main : preventDefault() exige un écouteur { passive: false }.
+  useEffect(() => {
     const el = wrapperRef.current
     if (!el) return
+    const onTouchMove = (e) => {
+      const g = drag.current
+      if (!g) return
+      if (e.touches.length > 1) { cancelDrag(); return }
+      const dx = e.touches[0].clientX - g.x
+      const dy = e.touches[0].clientY - g.y
+      if (!g.horizontal) {
+        if (Math.abs(dx) < DIRECTION_MIN_PX && Math.abs(dy) < DIRECTION_MIN_PX) return
+        // Direction fixée au départ : un défilement vertical ne change pas de jour.
+        if (Math.abs(dy) >= Math.abs(dx)) { drag.current = null; return }
+        g.horizontal = true
+      }
+      if (e.cancelable) e.preventDefault()
+      g.dx = dx
+      moveSlider(dx)
+      setPreview(swipeDirection(dx, el.clientWidth))
+    }
     el.addEventListener('touchmove', onTouchMove, { passive: false })
     return () => el.removeEventListener('touchmove', onTouchMove)
-  }, [onTouchMove])
-
-  const commitNav = useCallback((dir) => {
-    // dir = -1 (suivant) ou +1 (précédent)
-    // 1. Animer jusqu'au slot voisin
-    hapticNav()
-    setAnimating(true)
-    setDragPx(dir * viewportW)
-    setTimeout(() => {
-      // 2. Changer la date ET couper la transition AVANT de reset dragPx
-      //    → le slider se retrouve visuellement au même endroit grâce au recalcul
-      //      des slots (datePrev/dateNext recalculés), donc aucun saut visible
-      settled.current = true
-      setDate(d => dateOffset(d, -dir))
-      setDragPx(0)
-      setAnimating(false)
-      // 3. Ré-autoriser la transition au prochain frame
-      requestAnimationFrame(() => { settled.current = false })
-    }, 280)
-  }, [viewportW])
+  }, [cancelDrag, moveSlider])
 
   const onTouchEnd = useCallback(() => {
-    if (!isHorizontal.current) return
-    const threshold = viewportW * SWIPE_THRESHOLD
-    if (dragPx < -threshold) {
-      commitNav(-1)  // swipe gauche → jour suivant
-    } else if (dragPx > threshold) {
-      commitNav(1)   // swipe droit → jour précédent
-    } else {
-      // Retour élastique
-      setAnimating(true)
-      setDragPx(0)
-      setTimeout(() => setAnimating(false), 280)
-    }
-    touchStartX.current = null
-    isHorizontal.current = false
-  }, [dragPx, commitNav, viewportW])
+    const g = drag.current
+    if (!g?.horizontal) { drag.current = null; return }
+    const dir = swipeDirection(g.dx, wrapperRef.current?.clientWidth || 0)
+    if (dir === 0) { cancelDrag(); return }
+    drag.current = null
+    navigate(dir)
+  }, [cancelDrag, navigate])
 
-  // navigate appelé depuis DateHeader
-  // dir = -1 | 1 | 0 (0 = retour aujourd'hui)
-  const navigate = useCallback((dir) => {
-    if (dir === 0) {
-      setDate(new Date())
-    } else {
-      commitNav(-dir)  // même sens que le swipe
-    }
-  }, [commitNav])
-
-  // Position du slider : le slot central est à l'index 1 (0-based), donc offset -100%
-  // On ajoute le drag en cours (converti en %)
-  const dragPct = viewportW ? (dragPx / viewportW) * 100 : 0
-  // Le slider fait 300% de large ; chaque slot fait 33.333%
-  // translateX du slider : quand dragPct=0, slot central centré → slider à -33.333%
-  const sliderTranslate = -33.333 + dragPct / 3
-
-  const datePrev = dateOffset(date, -1)
-  const dateNext = dateOffset(date, +1)
-
-  // Date à afficher dans l'en-tête global : pendant un swipe, dès qu'on a
-  // dépassé le seuil de bascule, on prévisualise déjà le jour voisin (seuil
-  // identique à celui qui déclenchera réellement la navigation au relâchement).
-  const previewDate = (() => {
-    const threshold = viewportW * SWIPE_THRESHOLD
-    if (dragPx < -threshold) return dateNext
-    if (dragPx > threshold) return datePrev
-    return date
-  })()
+  // Pendant un swipe, l'en-tête annonce déjà le jour voisin dès que le seuil de
+  // bascule est dépassé.
+  const previewDate = preview === 0 ? date : preview > 0 ? dateNext : datePrev
 
   const setHeaderInfo = useSetTodayHeaderInfo()
   useEffect(() => {
@@ -1141,21 +1179,28 @@ export default function TodayPage() {
         style={{ overflowX: 'hidden', position: 'relative', height: '100%' }}
         onTouchStart={onTouchStart}
         onTouchEnd={onTouchEnd}
+        onTouchCancel={cancelDrag}
       >
-        {/* Slider 3 slots */}
-        <div
-          style={{
-            display: 'flex',
-            width: '300%',
-            height: '100%',  
-            transform: `translateX(${sliderTranslate}%)`,
-            transition: animating ? 'transform .28s cubic-bezier(.25,.46,.45,.94)' : 'none',
-            willChange: 'transform',
-          }}
-        >
-          <DaySlot date={datePrev} onOpenModal={setModal} onOpenDetail={setDetailEntry} onOpenSource={setSourceDetail} onNavigate={navigate} />
-          <DaySlot date={date}     onOpenModal={setModal} onOpenDetail={setDetailEntry} onOpenSource={setSourceDetail} onNavigate={navigate} focusParam={focusParam} />
-          <DaySlot date={dateNext} onOpenModal={setModal} onOpenDetail={setDetailEntry} onOpenSource={setSourceDetail} onNavigate={navigate} />
+        {/* Slider 3 slots, déplacé par moveSlider */}
+        <div ref={sliderRef} style={SLIDER_STYLE}>
+          {[datePrev, date, dateNext].map((day, i) => {
+            const key = fmt(day)
+            const isCurrent = i === 1
+            if (!isCurrent && !neighborsReady) return <div key={key} style={{ width: '33.333%', flexShrink: 0 }} />
+            return (
+              <DaySlot
+                key={key}
+                date={day}
+                active={isCurrent}
+                onOpenModal={setModal}
+                onOpenDetail={setDetailEntry}
+                onOpenSource={setSourceDetail}
+                onNavigate={navigate}
+                focusParam={isCurrent ? focusParam : null}
+                onFocusHandled={handleFocusHandled}
+              />
+            )
+          })}
         </div>
       </div>
 
