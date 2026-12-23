@@ -121,9 +121,8 @@ export function sumIngredients(ingredients) {
     t.glucides            += ing.glucides            || 0
     t.lipides             += ing.lipides             || 0
     t.fibres              += ing.fibres              || 0
-    t.sel                 += ing.sel                 || 0
-    t.sucres              += ing.sucres              || 0
-    t.acides_gras_satures += ing.acides_gras_satures || 0
+    // sel, sucres et acides_gras_satures font partie de ALL_NUTRIENT_KEYS :
+    // ne pas les ajouter aussi à la main, sinon ils sont comptés deux fois.
     for (const key of ALL_NUTRIENT_KEYS) t[key] += ing[key] || 0
   }
   return t

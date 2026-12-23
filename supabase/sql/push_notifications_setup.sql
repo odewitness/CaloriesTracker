@@ -17,10 +17,8 @@
 --      VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, PUSH_TRIGGER_SECRET.
 --      SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY sont déjà injectées
 --      automatiquement par Supabase, pas besoin de les définir.
---   3. PUSH_TRIGGER_SECRET doit être IDENTIQUE à la valeur codée en dur
---      ci-dessous — même convention que les identifiants Supabase déjà en
---      dur dans src/lib/supabase.js (app perso, pas de .env, pas de
---      séparation dev/prod).
+--   3. PUSH_TRIGGER_SECRET doit être IDENTIQUE à la valeur rangée dans Supabase Vault
+--      sous le nom push_trigger_secret (jamais dans ce dépôt)
 -- =============================================
 
 -- 1. TABLE PUSH_SUBSCRIPTIONS ------------------------------------------------
@@ -94,12 +92,17 @@ begin
     url := 'https://afczgttnakutfqoctumu.supabase.co/functions/v1/send-push',
     headers := jsonb_build_object(
       'Content-Type', 'application/json',
-      'x-push-secret', 'VbaSQ8Kz_puHmTQDsKdvZ0NYk40AZHsN'
+      'x-push-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'push_trigger_secret')
     ),
     body := jsonb_build_object('user_ids', to_jsonb(v_ids), 'title', p_title, 'body', p_body, 'url', p_url)
   );
 end;
 $$;
+
+-- Réservées aux triggers (exécutés avec les droits du propriétaire) : jamais
+-- appelables depuis l'API publique.
+revoke execute on function push_notify(uuid[], text, text, text) from public, anon, authenticated;
+revoke execute on function push_friend_ids(uuid) from public, anon, authenticated;
 
 -- 5. NOUVEAU PARTAGE → notifie les amies acceptées de l'auteure --------------
 -- SECURITY DEFINER : lit `amities`/`settings` (RLS restreint) et doit
@@ -206,7 +209,7 @@ select cron.schedule(
   $$
   select net.http_post(
     url := 'https://afczgttnakutfqoctumu.supabase.co/functions/v1/daily-reminder',
-    headers := '{"Content-Type": "application/json", "x-push-secret": "VbaSQ8Kz_puHmTQDsKdvZ0NYk40AZHsN"}'::jsonb,
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-push-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'push_trigger_secret')),
     body := '{}'::jsonb
   );
   $$

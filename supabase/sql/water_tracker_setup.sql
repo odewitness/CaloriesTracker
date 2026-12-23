@@ -14,9 +14,8 @@
 --   2. La nouvelle Edge Function water-reminder doit être déployée AVEC LA
 --      VÉRIFICATION JWT DÉSACTIVÉE (appelée par pg_cron, pas par le
 --      navigateur — protégée par le header x-push-secret).
---   3. PUSH_TRIGGER_SECRET doit être IDENTIQUE à la valeur codée en dur
---      ci-dessous (même convention que les identifiants Supabase déjà en
---      dur dans src/lib/supabase.js).
+--   3. PUSH_TRIGGER_SECRET doit être IDENTIQUE à la valeur rangée dans Supabase Vault
+--      sous le nom push_trigger_secret (jamais dans ce dépôt)
 -- =============================================
 
 -- 1. COLONNES SETTINGS ------------------------------------------------------
@@ -59,7 +58,7 @@ select cron.schedule(
   $$
   select net.http_post(
     url := 'https://afczgttnakutfqoctumu.supabase.co/functions/v1/water-reminder',
-    headers := '{"Content-Type": "application/json", "x-push-secret": "VbaSQ8Kz_puHmTQDsKdvZ0NYk40AZHsN"}'::jsonb,
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-push-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'push_trigger_secret')),
     body := '{}'::jsonb
   );
   $$

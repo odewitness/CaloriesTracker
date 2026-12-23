@@ -11,7 +11,7 @@
 --   2. La nouvelle Edge Function complements-reminder doit être déployée AVEC
 --      LA VÉRIFICATION JWT DÉSACTIVÉE (appelée par pg_cron, protégée par le
 --      header x-push-secret).
---   3. PUSH_TRIGGER_SECRET identique à la valeur en dur ci-dessous.
+--   3. PUSH_TRIGGER_SECRET identique au secret Vault push_trigger_secret.
 -- =============================================
 
 -- 1. COLONNE aliments_custom.rappel --------------------------------------
@@ -44,7 +44,7 @@ select cron.schedule(
   $$
   select net.http_post(
     url := 'https://afczgttnakutfqoctumu.supabase.co/functions/v1/complements-reminder',
-    headers := '{"Content-Type": "application/json", "x-push-secret": "VbaSQ8Kz_puHmTQDsKdvZ0NYk40AZHsN"}'::jsonb,
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-push-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'push_trigger_secret')),
     body := '{}'::jsonb
   );
   $$

@@ -7,6 +7,11 @@
 // push".
 export const CHANGELOG = [
   {
+    date: '2026-12-23',
+    title: 'Sucres et sel de tes recettes corrigés',
+    description: "Les sucres, le sel et les graisses saturées de tes recettes étaient comptés deux fois. C'est corrigé : quand tu ajoutes une recette à ta journée, ces valeurs sont maintenant justes.",
+  },
+  {
     date: '2026-12-21',
     title: 'Calendrier : « Ouvrir cette journée » corrigé',
     description: "Dans le calendrier, le bouton « Ouvrir cette journée » te ramenait toujours à aujourd'hui. Il ouvre maintenant bien la page du jour à la date que tu as choisie.",
