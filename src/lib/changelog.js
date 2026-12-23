@@ -8,6 +8,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-23',
+    title: 'Des FODMAP mieux renseignés',
+    description: "Une centaine d'ingrédients courants (échalote, champignons, lentilles, épices, amandes, citron...) ont maintenant leurs données FODMAP. Le niveau affiché sur tes recettes et tes repas est plus fiable, et il peut donc avoir changé pour certains.",
+  },
+  {
+    date: '2026-12-23',
     title: 'Trie tes recettes par FODMAP',
     description: "Dans « Trier & filtrer », tu peux maintenant classer tes recettes de la moins riche à la plus riche en FODMAP, ou ne garder que certains niveaux pour une portion. Le niveau s'affiche aussi sur chaque recette de la liste. Pour l'avoir, active l'affichage dans Profil > FODMAP.",
   },

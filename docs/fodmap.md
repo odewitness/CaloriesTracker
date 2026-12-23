@@ -294,6 +294,18 @@ correctif.
 ⚠️ Règle absolue : **`null` = inconnu, jamais 0**. Un aliment dont on ne sait
 rien ne doit jamais apparaître « vert ».
 
+**Extension de la table (2026-12-23)** : `fodmapData.js` passe d'une soixantaine
+à 176 aliments, en partant des ingrédients incomplets les plus fréquents des
+recettes. Part des lignes d'ingrédients entièrement renseignées : 43 % → 85 %.
+Nouvelles sources : fructanes des céréales (PMC10820302), raffinose et
+stachyose (PMC11858256), légumineuses sèches (PMC6462997), sésame et millet
+(Front. Nutr. 2025), mannitol du champignon (BMC Genomics 2013 ; Ciqual le
+sous-estime environ 7 fois). Les valeurs déduites d'une portion viennent du
+guide Diet vs Disease, dont deux versions se contredisent parfois : valeurs
+`derived`, souvent des bornes hautes. Laissés inconnus volontairement :
+bouillons déshydratés, curry, graines de chia, de courge et de tournesol,
+chocolat, cacao, panais, son d'avoine.
+
 ### 4.2 Options pour compléter
 
 | Option | Qualité | Couverture | Effort | Verdict |

@@ -191,13 +191,15 @@ export function buildFodmapProfile(food, ciqualRow = null, override = undefined)
     const fru = num(pick('fructose') ?? src.fructose)
     const glu = num(pick('glucose') ?? src.glucose)
     const overridden = pick('fructose') !== undefined
+    const excess = pick('fructoseExcess') // excès curaté, quand fructose et glucose manquent
     let value = null
-    if (fru != null && glu != null) value = Math.max(0, fru - glu)
+    if (excess) value = excess.value
+    else if (fru != null && glu != null) value = Math.max(0, fru - glu)
     else if (fru === 0) value = 0
     else if (noPlantCarbs && fru == null) value = 0
     groups.fructose = {
       value, complete: value != null, parts: [],
-      confidence: value == null ? null : overridden ? (fru === 0 && glu === 0 ? 'absent' : 'measured') : isCiqual ? 'ciqual' : 'label',
+      confidence: value == null ? null : excess ? excess.confidence : overridden ? (fru === 0 && glu === 0 ? 'absent' : 'measured') : isCiqual ? 'ciqual' : 'label',
     }
   }
 
