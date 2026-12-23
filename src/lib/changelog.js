@@ -8,6 +8,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-23',
+    title: 'Charge glycémique : beaucoup plus d\'aliments, et des portions conseillées',
+    description: "Environ 1 300 aliments de plus ont maintenant une charge glycémique : farines, légumes, légumes secs, desserts, plats préparés… Tes recettes affichent donc beaucoup moins souvent « Incomplète ». Quand la valeur est une estimation, c'est écrit sur la fiche. Plus de 1 200 aliments ont aussi une « Portion conseillée », proposée quand tu les ajoutes.",
+  },
+  {
+    date: '2026-12-23',
     title: 'Des FODMAP mieux renseignés',
     description: "Une centaine d'ingrédients courants (échalote, champignons, lentilles, épices, amandes, citron...) ont maintenant leurs données FODMAP. Le niveau affiché sur tes recettes et tes repas est plus fiable, et il peut donc avoir changé pour certains.",
   },

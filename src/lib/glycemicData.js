@@ -9,37 +9,37 @@
 //     proche(s) du produit français) ;
 //   - `similar`  : aliment très proche mesuré (autre variété, autre mode de
 //     cuisson voisin, famille de produits) ;
-//   - `estimated` : pas de mesure trouvée dans les tables 2021 ; valeur
+//   - `estimated` : pas de mesure trouvée dans les tables ; valeur
 //     raisonnée, à vérifier (raison dans `note`).
 //
 // Aliments ABSENTS de la table : IG inconnu. Le calcul (glycemic.js) les
 // traite par la borne du §3.2 (CG ≤ glucides de la portion) : une portion de
 // moins de 10 g de glucides a une CG forcément faible ; au-delà, « inconnu »,
-// jamais « faible ». Les légumes, laitages peu sucrés, viandes, poissons,
-// œufs, huiles n'ont donc pas besoin d'y figurer (les laitages y sont quand
-// même, la mesure existe et une grande portion peut dépasser 10 g).
-// Les plats composés (chili, curry, paëlla, tajine, kebab, tartes…) sont
-// volontairement absents : pas de mesure fiable, et le gras et les protéines
-// changent beaucoup la réponse.
+// jamais « faible ». Restent absents : viandes, poissons, œufs, huiles,
+// épices, alcools, aliments infantiles, sauces peu sucrées et quelques plats
+// sans féculent dominant.
 //
 // Sources : GI_SOURCES. Constituée le 2026-12-21 à partir des ~100 aliments
 // Ciqual qui apportent le plus de glucides dans les journaux (91 aliments),
 // puis complétée le même jour (deuxième passe, 433 aliments) : variantes
 // Ciqual des aliments présents et aliments courants encore absents. Une
 // variante sans mesure propre reprend la valeur de l'aliment mesuré le plus
-// proche (`similar`).
+// proche (`similar`). Troisième passe le 2026-12-23 : tables 2002 et 2008 et
+// tableau de CG d'un livre, dans glycemicDataComplement.js.
 // ─────────────────────────────────────────────────────────────────────────────
+
+import { measured, similar, estimated } from './glycemicEntry.js'
+import { GI_COMPLEMENT } from './glycemicDataComplement.js'
 
 export const GI_SOURCES = {
   T1: 'Atkinson et al., International tables of glycemic index and glycemic load values 2021, Am J Clin Nutr — tableau supplémentaire 1 (méthode ISO 26642:2010)',
   T2: 'Atkinson et al., International tables… 2021 — tableau supplémentaire 2 (études hors norme ISO : moins de sujets, méthode plus ancienne)',
+  T08: 'Atkinson et al., International tables of glycemic index and glycemic load values: 2008, Diabetes Care',
+  T02: 'Foster-Powell et al., International table of glycemic index and glycemic load values: 2002, Am J Clin Nutr',
+  LIVRE: 'Le nouveau régime brûle-graisses, tableau des charges glycémiques (p. 426 à 434)',
 }
 
-const measured = (gi, source, note) => ({ gi, confidence: 'measured', source, note })
-const similar = (gi, source, note) => ({ gi, confidence: 'similar', source, note })
-const estimated = (gi, note) => ({ gi, confidence: 'estimated', note })
-
-export const GI_DATA = {
+const GI_BASE = {
   // ── Fruits ───────────────────────────────────────────────────────────────
   '13005': { name: 'Banane', ...measured(51, 'T1', 'Bananes crues australiennes : 47, 49, 53 ; très mûre : 57. Plus la banane est mûre, plus l\'IG monte (verte bouillie : 37).') },
   '13044': { name: 'Raisin blanc', ...measured(54, 'T1', 'Raisins verts et rouges sans pépins : 50 à 59.') },
@@ -505,6 +505,14 @@ export const GI_DATA = {
   '19659': { name: "Fromage blanc aux fruits", ...similar(32, 'T1', "Fromages frais : moyenne de 12 produits = 32.") },
   '19725': { name: "Fromage blanc sur lit de fruits", ...similar(32, 'T1', "Fromages frais : moyenne de 12 produits = 32.") },
   '19660': { name: "Fromage blanc sur lit de fruits", ...similar(32, 'T1', "Fromages frais : moyenne de 12 produits = 32.") },
+}
+
+// La table de base passe après le complément : ses valeurs restent prioritaires.
+export const GI_DATA = {
+  ...Object.fromEntries(GI_COMPLEMENT.flatMap(({ foods, ...entry }) => (
+    Object.entries(foods).map(([code, name]) => [code, { name, ...entry }])
+  ))),
+  ...GI_BASE,
 }
 
 export function getCuratedGi(alimCode) {
