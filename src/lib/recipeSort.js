@@ -14,6 +14,11 @@ export const SORT_FIELDS = [
   { key: 'lipides',   label: 'Lipides',   ascLabel: 'Les - élevés',  descLabel: 'Les + élevés' },
 ]
 
+// Critère proposé seulement si l'affichage de la charge glycémique est activé
+// (Profil > Glycémie). Toujours par portion, comme sur les cartes : la base de
+// calcul (100 g / portion) ne s'y applique pas.
+export const GLYCEMIC_SORT_FIELD = { key: 'glycemic', label: 'Charge glycémique', ascLabel: 'Les - élevées', descLabel: 'Les + élevées' }
+
 export const SORT_BASES = [
   { key: 'per100g', label: 'Pour 100 g' },
   { key: 'portion', label: 'Par portion' },
@@ -21,7 +26,7 @@ export const SORT_BASES = [
 
 export const DEFAULT_SORT = {
   primary: { field: 'nom', dir: 'asc' }, secondary: null, basis: 'per100g',
-  categories: [], saisons: [], prepRanges: [], cookRanges: [], restRanges: [],
+  categories: [], saisons: [], prepRanges: [], cookRanges: [], restRanges: [], glLevels: [],
 }
 
 // Une recette matche le filtre si elle a au moins une des catégories
@@ -61,6 +66,33 @@ export function filterByTimeRanges(list, field, selectedKeys, ranges) {
   return list.filter(r => activeRanges.some(range => range.test(r[field])))
 }
 
+// ── Filtre par charge glycémique d'une portion ─────────────────────────────
+// `glById` : { [recetteId]: recipePortionGl(...) } (src/lib/glycemic.js), null
+// si l'affichage est désactivé ou pas encore chargé (pas de filtre).
+export const GL_FILTER_LEVELS = [
+  { key: 'low',     label: 'Faible (≤ 10)' },
+  { key: 'medium',  label: 'Modérée (11-19)' },
+  { key: 'high',    label: 'Élevée (≥ 20)' },
+  { key: 'unknown', label: 'Incomplète' },
+]
+
+export function filterByGlLevels(list, levels, glById) {
+  if (!levels || levels.length === 0 || !glById) return list
+  return list.filter(r => levels.includes(glById[r.id]?.level))
+}
+
+// Croissant : les valeurs incomplètes (« CG ≥ 5 ») passent après les autres,
+// leur vraie valeur est plus haute. Décroissant : leur minimum suffit à les
+// classer. Sans valeur du tout : en fin de liste dans les deux sens.
+function compareByGl(a, b, dir, glById) {
+  const ga = glById?.[a.id], gb = glById?.[b.id]
+  const rank = (g) => (g?.gl == null ? 2 : dir !== 'desc' && g.incomplete ? 1 : 0)
+  if (rank(ga) !== rank(gb)) return rank(ga) - rank(gb)
+  if (rank(ga) === 2) return 0
+  const cmp = Math.round(ga.gl) - Math.round(gb.gl)
+  return dir === 'desc' ? -cmp : cmp
+}
+
 // Valeur numérique d'un champ pour une recette, selon la base choisie
 // ('per100g' = valeur brute stockée, 'portion' = ramenée au poids d'une
 // portion réelle, même calcul que l'affichage /portion de RecipeCard).
@@ -76,7 +108,8 @@ function getFieldValue(recette, field, basis) {
   return raw * (poidsParPortion / 100)
 }
 
-export function compareByField(a, b, field, dir, basis) {
+export function compareByField(a, b, field, dir, basis, glById = null) {
+  if (field === GLYCEMIC_SORT_FIELD.key) return compareByGl(a, b, dir, glById)
   if (field === 'nom') {
     const cmp = (a.nom || '').localeCompare(b.nom || '', 'fr')
     return dir === 'desc' ? -cmp : cmp
@@ -95,12 +128,12 @@ export function compareByField(a, b, field, dir, basis) {
   return dir === 'desc' ? -cmp : cmp
 }
 
-export function sortRecettes(list, { primary, secondary, basis }) {
+export function sortRecettes(list, { primary, secondary, basis }, glById = null) {
   return [...list].sort((a, b) => {
-    const c1 = compareByField(a, b, primary.field, primary.dir, basis)
+    const c1 = compareByField(a, b, primary.field, primary.dir, basis, glById)
     if (c1 !== 0) return c1
     if (secondary) {
-      const c2 = compareByField(a, b, secondary.field, secondary.dir, basis)
+      const c2 = compareByField(a, b, secondary.field, secondary.dir, basis, glById)
       if (c2 !== 0) return c2
     }
     return (a.nom || '').localeCompare(b.nom || '', 'fr') // tie-break stable
@@ -108,9 +141,10 @@ export function sortRecettes(list, { primary, secondary, basis }) {
 }
 
 export function describeSortField({ field, dir }, basis) {
-  const f = SORT_FIELDS.find(x => x.key === field)
+  const f = [...SORT_FIELDS, GLYCEMIC_SORT_FIELD].find(x => x.key === field)
   if (!f) return ''
   const base = `${f.label.toLowerCase()} (${(dir === 'asc' ? f.ascLabel : f.descLabel).toLowerCase()})`
+  if (field === GLYCEMIC_SORT_FIELD.key) return `${base}, par portion`
   return field !== 'nom' && basis === 'portion' ? `${base}, par portion` : base
 }
 
@@ -119,7 +153,7 @@ export function isCustomSort(sort) {
 }
 
 export function isCustomFilter(sort) {
-  return [sort.categories, sort.saisons, sort.prepRanges, sort.cookRanges, sort.restRanges].some(a => a && a.length > 0)
+  return [sort.categories, sort.saisons, sort.prepRanges, sort.cookRanges, sort.restRanges, sort.glLevels].some(a => a && a.length > 0)
 }
 
 // Libellés lisibles de tous les filtres actifs (catégories + saisons +
@@ -135,6 +169,10 @@ export function describeActiveFilters(sort) {
       const range = ranges.find(r => r.key === key)
       if (range) labels.push(range.label)
     }
+  }
+  for (const key of sort.glLevels || []) {
+    const level = GL_FILTER_LEVELS.find(l => l.key === key)
+    if (level) labels.push(`charge glycémique ${level.label.toLowerCase()}`)
   }
   return labels
 }

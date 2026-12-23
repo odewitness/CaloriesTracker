@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { X } from 'lucide-react'
 import { useBackButton } from '../hooks/useBackButton'
-import { SORT_FIELDS, SORT_BASES, PREP_TIME_RANGES, COOK_TIME_RANGES, REST_TIME_RANGES, describeSortField } from '../lib/recipeSort'
+import { SORT_FIELDS, GLYCEMIC_SORT_FIELD, GL_FILTER_LEVELS, SORT_BASES, PREP_TIME_RANGES, COOK_TIME_RANGES, REST_TIME_RANGES, describeSortField } from '../lib/recipeSort'
 import { RECIPE_CATEGORIES } from '../lib/recipeCategories'
 import { SEASONS, getSeasonIcon } from '../lib/seasons'
 import { getRecipeCategoryIcon } from '../lib/categoryIcons'
@@ -19,8 +19,11 @@ const DURATION_DIMENSIONS = [
 // SortModal — feuille « Trier & filtrer » à onglets (Filtrer / Trier), avec un
 // résumé de chips supprimables sous le titre pour retirer un filtre ou un
 // critère de tri sans rouvrir la section où il a été posé.
+// glycemicEnabled — propose le tri et le filtre par charge glycémique (il faut
+// alors passer les CG des recettes à sortRecettes / filterByGlLevels).
 // ─────────────────────────────────────────────────────────────────────────────
-export default function SortModal({ value, onChange, onClose }) {
+export default function SortModal({ value, onChange, onClose, glycemicEnabled = false }) {
+  const sortFields = glycemicEnabled ? [...SORT_FIELDS, GLYCEMIC_SORT_FIELD] : SORT_FIELDS
   useBackButton(onClose)
   const [activeTab, setActiveTab] = useState('filtrer') // 'filtrer' | 'trier'
   const [activeDurationDim, setActiveDurationDim] = useState('prep') // 'prep' | 'cook' | 'rest'
@@ -35,6 +38,8 @@ export default function SortModal({ value, onChange, onClose }) {
   const [prepRanges, setPrepRanges]         = useState(value.prepRanges || [])
   const [cookRanges, setCookRanges]         = useState(value.cookRanges || [])
   const [restRanges, setRestRanges]         = useState(value.restRanges || [])
+
+  const [glLevels, setGlLevels]             = useState(value.glLevels || [])
 
   // Si le critère secondaire devient identique au principal, on l'efface
   useEffect(() => { if (secondaryField === primaryField) setSecondaryField(null) }, [primaryField]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -51,7 +56,7 @@ export default function SortModal({ value, onChange, onClose }) {
   const rangeSetters = { prepRanges: setPrepRanges, cookRanges: setCookRanges, restRanges: setRestRanges }
   const rangeValues  = { prepRanges, cookRanges, restRanges }
 
-  const filterCount = categories.length + seasons.length + prepRanges.length + cookRanges.length + restRanges.length
+  const filterCount = categories.length + seasons.length + prepRanges.length + cookRanges.length + restRanges.length + glLevels.length
   const sortIsCustom = primaryField !== 'nom' || primaryDir !== 'asc' || !!secondaryField || basis === 'portion'
 
   // Résumé des filtres + du tri actifs, chacun retirable d'un tap sans avoir
@@ -70,6 +75,11 @@ export default function SortModal({ value, onChange, onClose }) {
         onRemove: () => toggleRange(rangeSetters[dim.setter])(key),
       }))
     ),
+    ...glLevels.map(key => ({
+      id: `gl:${key}`,
+      label: `Charge glycémique ${GL_FILTER_LEVELS.find(l => l.key === key)?.label.toLowerCase() || ''}`,
+      onRemove: () => toggleRange(setGlLevels)(key),
+    })),
     ...(primaryField !== 'nom' || primaryDir !== 'asc' ? [{
       id: 'sort-primary',
       label: `Trier : ${describeSortField({ field: primaryField, dir: primaryDir }, basis)}`,
@@ -97,6 +107,7 @@ export default function SortModal({ value, onChange, onClose }) {
       prepRanges,
       cookRanges,
       restRanges,
+      glLevels,
     })
     onClose()
   }
@@ -107,6 +118,7 @@ export default function SortModal({ value, onChange, onClose }) {
     setBasis('per100g')
     setCategories([]); setSeasons([])
     setPrepRanges([]); setCookRanges([]); setRestRanges([])
+    setGlLevels([])
   }
 
   const activeDim = DURATION_DIMENSIONS.find(d => d.key === activeDurationDim)
@@ -215,6 +227,31 @@ export default function SortModal({ value, onChange, onClose }) {
                 ))}
               </div>
 
+              {glycemicEnabled && (
+                <>
+                  <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '.5px', marginBottom: 9 }}>
+                    Charge glycémique <span style={{ textTransform: 'none', fontWeight: 400, color: 'var(--text-hint)' }}>(par portion)</span>
+                  </div>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: glLevels.includes('unknown') ? 8 : 20 }}>
+                    {GL_FILTER_LEVELS.map(({ key, label }) => (
+                      <button
+                        key={key}
+                        onClick={() => toggleRange(setGlLevels)(key)}
+                        className="chip"
+                        style={glLevels.includes(key) ? undefined : { background: 'var(--gray-bg)', color: 'var(--text-muted)' }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  {glLevels.includes('unknown') && (
+                    <div style={{ fontSize: 11, color: 'var(--text-hint)', marginBottom: 20 }}>
+                      « Incomplète » : l’index glycémique d’au moins un ingrédient manque.
+                    </div>
+                  )}
+                </>
+              )}
+
               <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '.5px', marginBottom: 9 }}>
                 Durée
               </div>
@@ -258,7 +295,7 @@ export default function SortModal({ value, onChange, onClose }) {
                 Trier par
               </div>
               <FieldPicker
-                fields={SORT_FIELDS}
+                fields={sortFields}
                 selected={primaryField}
                 dir={primaryDir}
                 onSelectField={setPrimaryField}
@@ -269,7 +306,7 @@ export default function SortModal({ value, onChange, onClose }) {
                 Puis par <span style={{ textTransform: 'none', fontWeight: 400, color: 'var(--text-hint)' }}>(optionnel)</span>
               </div>
               <FieldPicker
-                fields={SORT_FIELDS.filter(f => f.key !== primaryField)}
+                fields={sortFields.filter(f => f.key !== primaryField)}
                 selected={secondaryField}
                 dir={secondaryDir}
                 onSelectField={setSecondaryField}
@@ -297,6 +334,11 @@ export default function SortModal({ value, onChange, onClose }) {
                   </button>
                 ))}
               </div>
+              {[primaryField, secondaryField].includes(GLYCEMIC_SORT_FIELD.key) && (
+                <div style={{ fontSize: 11, color: 'var(--text-hint)', marginTop: 7 }}>
+                  La charge glycémique est toujours comparée par portion.
+                </div>
+              )}
             </>
           )}
         </div>

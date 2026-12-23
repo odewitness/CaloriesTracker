@@ -8,6 +8,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-23',
+    title: 'Trie tes recettes par charge glycémique',
+    description: "Dans « Trier & filtrer », tu peux maintenant classer tes recettes par charge glycémique, ou ne garder que celles où elle est faible, modérée ou élevée pour une portion. Il faut que l'affichage soit activé dans Profil > Glycémie.",
+  },
+  {
+    date: '2026-12-23',
     title: 'La charge glycémique de tes recettes',
     description: "Tu vois maintenant la charge glycémique d'une portion sur tes recettes et tes repas types, dans la liste comme dans la fiche. Elle s'affiche aussi sur tes repas prévus, dans le menu de la semaine et quand tu génères un plan. Pour la voir, active l'affichage dans Profil > Glycémie.",
   },

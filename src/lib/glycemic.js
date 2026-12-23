@@ -394,6 +394,20 @@ export function glSumLevel(sum) {
   return sum.knownCarbs === 0 ? 'low' : glLevel(sum.gl)
 }
 
+// CG d'une portion de recette pour le tri et le filtre de la liste :
+// { gl, incomplete, level } ou null sans ingrédients.
+//   - gl null : aucun IG connu et trop de glucides pour conclure ;
+//   - incomplete : une partie n'est pas chiffrée, gl est un minimum ;
+//   - level : 'unknown' si incomplet, sauf si le minimum est déjà élevé.
+export function recipePortionGl(ingredients, portions, ctx) {
+  if (!ingredients?.length) return null
+  const sum = sumGl(scaleGlRows(ingredients, 1 / (portions || 1)), ctx)
+  const incomplete = sum.lowerBound
+  const gl = incomplete && sum.knownCarbs === 0 ? null : sum.gl
+  const minLevel = glLevel(gl)
+  return { gl, incomplete, level: incomplete && minLevel !== 'high' ? 'unknown' : minLevel }
+}
+
 // Repas par repas + total du jour. `mealOrder` : repas à compter (les
 // compléments n'en font pas partie).
 export function evaluateDayGl(entries, mealOrder, ctx = EMPTY_CTX) {

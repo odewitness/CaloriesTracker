@@ -19,7 +19,7 @@ import { getRecipeCategoryIcon, getRecipeCategoryColor } from '../lib/categoryIc
 import { todayStr } from '../lib/dates'
 import {
   DEFAULT_SORT, sortRecettes, describeSortField, isCustomSort,
-  filterByCategories, filterBySeasons, filterByTimeRanges, isCustomFilter, describeActiveFilters,
+  filterByCategories, filterBySeasons, filterByTimeRanges, filterByGlLevels, isCustomFilter, describeActiveFilters,
   PREP_TIME_RANGES, COOK_TIME_RANGES, REST_TIME_RANGES,
 } from '../lib/recipeSort'
 import { RECIPE_CATEGORIES, UNCATEGORIZED_LABEL } from '../lib/recipeCategories'
@@ -29,7 +29,7 @@ import MacroPillsRow from './MacroPillsRow'
 import { GlPill } from './GlycemicPanel'
 import { useGlycemicContext } from '../hooks/useGlycemic'
 import { useSettings } from '../hooks/useSettings'
-import { sumGl, scaleGlRows, glSumText, glSumLevel } from '../lib/glycemic'
+import { sumGl, scaleGlRows, glSumText, glSumLevel, recipePortionGl } from '../lib/glycemic'
 import Loader from './Loader'
 import EmptyState from './EmptyState'
 
@@ -261,6 +261,10 @@ const RecipesSection = forwardRef(function RecipesSection({ active }, ref) {
   const allIngredients = useMemo(() => Object.values(ingredientsByRecette).flat(), [ingredientsByRecette])
   const { ctx, loading: loadingGlycemic } = useGlycemicContext(allIngredients, glycemicOn && active)
   const glycemicCtx = glycemicOn && !loadingGlycemic ? ctx : null
+  // CG d'une portion de chaque recette, pour le tri et le filtre.
+  const glById = useMemo(() => (glycemicCtx
+    ? Object.fromEntries(recettes.map(r => [r.id, recipePortionGl(ingredientsByRecette[r.id], r.portions, glycemicCtx)]))
+    : null), [glycemicCtx, recettes, ingredientsByRecette])
   // Renvoie true si la recette a bien été supprimée.
   const handleDeleteRecette = async (recette) => {
     if (!await confirm({ title: `Supprimer « ${recette.nom} » ?`, message: 'La recette et ses ingrédients seront supprimés. Tes journées déjà notées ne changent pas.' })) return false
@@ -307,7 +311,8 @@ const RecipesSection = forwardRef(function RecipesSection({ active }, ref) {
     timeFiltered = filterByTimeRanges(timeFiltered, 'temps_preparation_min', recipeSort.prepRanges, PREP_TIME_RANGES)
     timeFiltered = filterByTimeRanges(timeFiltered, 'temps_cuisson_min',     recipeSort.cookRanges, COOK_TIME_RANGES)
     timeFiltered = filterByTimeRanges(timeFiltered, 'temps_repos_min',       recipeSort.restRanges, REST_TIME_RANGES)
-    const sorted = sortRecettes(timeFiltered, recipeSort)
+    timeFiltered = filterByGlLevels(timeFiltered, recipeSort.glLevels, glById)
+    const sorted = sortRecettes(timeFiltered, recipeSort, glById)
     const groups = []
     for (const cat of RECIPE_CATEGORIES) {
       if (recipeSort.categories.length > 0 && !recipeSort.categories.includes(cat)) continue
@@ -319,7 +324,7 @@ const RecipesSection = forwardRef(function RecipesSection({ active }, ref) {
       if (items.length > 0) groups.push({ key: UNCATEGORIZED_LABEL, items })
     }
     return groups
-  }, [filteredRecettes, recipeSort])
+  }, [filteredRecettes, recipeSort, glById])
 
   const totalRecettesCount = groupedRecettes.reduce((s, g) => s + g.items.length, 0)
 
@@ -578,6 +583,7 @@ const RecipesSection = forwardRef(function RecipesSection({ active }, ref) {
       {sortModalOpen && (
         <SortModal
           value={recipeSort}
+          glycemicEnabled={glycemicOn}
           onChange={setRecipeSort}
           onClose={() => setSortModalOpen(false)}
         />
