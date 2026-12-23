@@ -10,7 +10,7 @@ import { useToast } from '../lib/toast'
 import { useConfirm } from '../lib/confirm'
 import {
   User, Scale, Target, UtensilsCrossed, Droplet, Bell, Lightbulb,
-  LogOut, ChevronRight, ChevronDown, Info, HeartPulse, Dumbbell, Camera, Wheat, Moon, Activity,
+  LogOut, ChevronRight, ChevronDown, Info, HeartPulse, Dumbbell, Camera, Wheat, Moon, Activity, Download,
 } from 'lucide-react'
 import { litres } from '../lib/water'
 import Loader from '../components/Loader'
@@ -28,6 +28,7 @@ import SportSection from '../components/profile/SportSection'
 import FodmapSection from '../components/profile/FodmapSection'
 import GlycemicSection from '../components/profile/GlycemicSection'
 import SleepSection from '../components/profile/SleepSection'
+import DataSection from '../components/profile/DataSection'
 import { STOOL_TRACKER_USER_ID } from '../lib/featureFlags'
 
 // Champs de `settings` réellement pilotés par les écrans Objectifs / Répartition.
@@ -343,6 +344,8 @@ export default function ProfilePage() {
     )
   }
 
+  if (section === 'donnees') return <DataSection onBack={back} />
+
   // ── Hub ──────────────────────────────────────────────────────────────────
   const infosSummary = (age || tailleCm)
     ? [age && `${age} ans`, tailleCm && `${tailleCm} cm`].filter(Boolean).join(' · ')
@@ -427,6 +430,11 @@ export default function ProfilePage() {
         <NavRow icon={<Activity size={18} />} label="Glycémie" value={glycemicSummary} onClick={() => setSection('glycemie')} />
         <NavRow icon={<Bell size={18} />} label="Notifications" value={notifSummary} onClick={() => setSection('notifications')} />
         <NavRow icon={<Lightbulb size={18} />} label="Page du jour" value={jourSummary} onClick={() => setSection('jour')} />
+      </div>
+
+      <div className="section-title">Mes données</div>
+      <div className="card" style={{ marginBottom: 20, overflow: 'hidden' }}>
+        <NavRow icon={<Download size={18} />} label="Télécharger mes données" onClick={() => setSection('donnees')} />
       </div>
 
       <button

@@ -8,6 +8,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-23',
+    title: 'Télécharge tes données',
+    description: "Dans ton Profil, « Télécharger mes données » te donne ton journal dans un fichier à ouvrir avec Excel, Numbers ou Google Sheets, ou une copie de sauvegarde de tout ton compte.",
+  },
+  {
+    date: '2026-12-23',
     title: 'Passer d’un jour à l’autre, plus fluide',
     description: "Le glissement entre les jours suit mieux ton doigt, et le jour voisin est déjà prêt quand tu arrives dessus. Faire défiler la page ne change plus de jour par erreur. La page du jour s'ouvre aussi avec moins de données à charger.",
   },
