@@ -2,6 +2,7 @@ import React, { forwardRef, useImperativeHandle, useState, useEffect, useMemo } 
 import { ChevronLeft, ChevronDown, PlusCircle, Pencil, Trash2, Apple, Search, X, ArrowUpDown } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useToast } from '../lib/toast'
+import { useConfirm } from '../lib/confirm'
 import { useAuth } from '../lib/AuthContext'
 import { SUGAR_FIELDS, FAT_FIELDS, VITAMIN_FIELDS, MINERAL_FIELDS, DETAIL_ONLY_FIELDS, ALL_NUTRIENT_KEYS } from '../lib/nutrients'
 import { FOOD_CATEGORIES, COMPLEMENT_CATEGORY } from '../lib/foodCategories'
@@ -379,6 +380,7 @@ function FoodCard({ aliment, onEdit, onDelete }) {
 // ─────────────────────────────────────────────────────────────────────────────
 const CustomFoodsSection = forwardRef(function CustomFoodsSection({ active, onFormOpenChange }, ref) {
   const toast    = useToast()
+  const confirm = useConfirm()
   const { user } = useAuth()
   const { settings } = useSettings()
   const fodmapOn = !!settings.fodmap?.enabled
@@ -591,6 +593,8 @@ const CustomFoodsSection = forwardRef(function CustomFoodsSection({ active, onFo
   }
 
   const handleDelete = async (id) => {
+    const nom = aliments.find(a => a.id === id)?.nom || 'cet aliment'
+    if (!await confirm({ title: `Supprimer « ${nom} » ?`, message: 'Tes journées déjà notées ne changent pas.' })) return
     const { error } = await supabase.from('aliments_custom').delete().eq('id', id).eq('user_id', user.id)
     if (!error) { setAliments(a => a.filter(x => x.id !== id)); toast('Supprimé') }
     else toast('Erreur lors de la suppression')

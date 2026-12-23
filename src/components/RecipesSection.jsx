@@ -1,6 +1,7 @@
 import React, { forwardRef, useImperativeHandle, useState, useMemo } from 'react'
 import { ChevronDown, Trash2, Share2, Pencil, X, Search, ArrowUpDown, UtensilsCrossed, MoreVertical, Clock, Settings } from 'lucide-react'
 import { useToast } from '../lib/toast'
+import { useConfirm } from '../lib/confirm'
 import { useAuth } from '../lib/AuthContext'
 import { supabase } from '../lib/supabase'
 import { useRecipes, useRecetteDetail } from '../hooks/useRecipes'
@@ -237,9 +238,17 @@ function RecipeEditWrapper({ recette, onSaved, onClose }) {
 // ─────────────────────────────────────────────────────────────────────────────
 const RecipesSection = forwardRef(function RecipesSection({ active }, ref) {
   const toast = useToast()
+  const confirm = useConfirm()
   const { user } = useAuth()
   const { recettes, ingredientsByRecette, loading: loadingRecettes, deleteRecette, refetch: refetchRecettes } = useRecipes()
   const { shareRecette } = useFeed()
+  // Renvoie true si la recette a bien été supprimée.
+  const handleDeleteRecette = async (recette) => {
+    if (!await confirm({ title: `Supprimer « ${recette.nom} » ?`, message: 'La recette et ses ingrédients seront supprimés. Tes journées déjà notées ne changent pas.' })) return false
+    const { error } = await deleteRecette(recette.id)
+    toast(error ? 'Erreur, rien n’a été supprimé' : 'Recette supprimée')
+    return !error
+  }
   const [recipeSearch, setRecipeSearch] = useState('')
 
   // ── Préférences d'affichage de la liste (feuille « Affichage des recettes »,
@@ -449,7 +458,7 @@ const RecipesSection = forwardRef(function RecipesSection({ active }, ref) {
                             prefs={displayPrefs}
                             onOpen={(rec) => setRecipeModal({ type: 'detail', recette: rec })}
                             onEdit={(rec) => setRecipeModal({ type: 'edit', recette: rec })}
-                            onDelete={async (id) => { await deleteRecette(id); toast('Supprimé') }}
+                            onDelete={() => handleDeleteRecette(r)}
                             onShare={handleShareFromCard}
                           />
                         </div>
@@ -464,7 +473,7 @@ const RecipesSection = forwardRef(function RecipesSection({ active }, ref) {
                         prefs={displayPrefs}
                         onOpen={(rec) => setRecipeModal({ type: 'detail', recette: rec })}
                         onEdit={(rec) => setRecipeModal({ type: 'edit', recette: rec })}
-                        onDelete={async (id) => { await deleteRecette(id); toast('Supprimé') }}
+                        onDelete={() => handleDeleteRecette(r)}
                         onShare={handleShareFromCard}
                       />
                     ))
@@ -495,9 +504,7 @@ const RecipesSection = forwardRef(function RecipesSection({ active }, ref) {
           initialRecette={recipeModal.recette}
           onEdit={() => setRecipeModal({ type: 'edit', recette: recipeModal.recette })}
           onDelete={async () => {
-            await deleteRecette(recipeModal.recette.id)
-            toast('Recette supprimée')
-            setRecipeModal(null)
+            if (await handleDeleteRecette(recipeModal.recette)) setRecipeModal(null)
           }}
           onClose={() => setRecipeModal(null)}
           onShare={(recette, ingredients) => setShareTarget({ recette, ingredients })}

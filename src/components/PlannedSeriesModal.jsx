@@ -3,6 +3,7 @@ import { X, Trash2, CalendarX, CalendarClock, Pill, UtensilsCrossed } from 'luci
 import { usePlannedSeries, deletePlannedMeal, deletePlannedMealSeries } from '../hooks/usePlannedMeals'
 import { useAuth } from '../lib/AuthContext'
 import { useToast } from '../lib/toast'
+import { useConfirm } from '../lib/confirm'
 import { useBackButton } from '../hooks/useBackButton'
 import { SUPPLEMENT_MEAL } from './SupplementSection'
 import Loader from './Loader'
@@ -25,14 +26,16 @@ export default function PlannedSeriesModal({ onClose, onChange }) {
   useBackButton(onClose)
   const { user } = useAuth()
   const toast = useToast()
+  const confirm = useConfirm()
   const { series, loading, refetch } = usePlannedSeries()
   const [busyKey, setBusyKey] = useState(null)
 
   const handleDelete = async (item) => {
-    const confirmMsg = item.recurrenceGroupId
-      ? `Supprimer toute la série "${item.nom}" (${item.count} occurrences) ?`
-      : `Supprimer "${item.nom}" ?`
-    if (!window.confirm(confirmMsg)) return
+    const title = item.recurrenceGroupId
+      ? `Supprimer toute la série « ${item.nom} » ?`
+      : `Supprimer « ${item.nom} » ?`
+    const message = item.recurrenceGroupId ? `${item.count} repas prévus seront supprimés.` : undefined
+    if (!await confirm({ title, message })) return
     setBusyKey(item.key)
     const { error } = item.recurrenceGroupId
       ? await deletePlannedMealSeries(item.recurrenceGroupId, user.id)

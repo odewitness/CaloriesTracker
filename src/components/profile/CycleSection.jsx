@@ -4,6 +4,7 @@ import { Row, ToggleSwitch, Stepper, SectionScreen, NavRow } from './primitives'
 import CalendarMonthGrid, { buildMonthCells } from '../CalendarMonthGrid'
 import { useCycle } from '../../hooks/useCycle'
 import { fmt, todayStr } from '../../lib/dates'
+import { useConfirm } from '../../lib/confirm'
 import {
   cycleInfo, phasesForRange, PHASES, formatPredictionWindow, formatDateRange,
   cycleRegularity, amenorrheaNotice, parsePeriodDatesInput,
@@ -18,6 +19,7 @@ import {
 // Voir docs/cycle-menstruel.md.
 // ─────────────────────────────────────────────────────────────────────────────
 export default function CycleSection({ cycle, onPatch, onOpenInfo, onBack }) {
+  const confirm = useConfirm()
   const cfg = cycle || {}
   const { days, blocks, intensiteByDate, loading, toggleDay, removeDays, addManyDays, setDaysIntensite } = useCycle()
   const [monthAnchor, setMonthAnchor] = useState(new Date())
@@ -73,7 +75,11 @@ export default function CycleSection({ cycle, onPatch, onOpenInfo, onBack }) {
     while (cur <= b.end) { list.push(cur); cur = addDays(cur, 1) }
     return list
   }
-  const removeBlock = (b) => removeDays(blockDays(b))
+  const removeBlock = async (b) => {
+    const days = blockDays(b)
+    if (!await confirm({ title: 'Supprimer ces règles ?', message: `${days.length} jour${days.length > 1 ? 's' : ''} noté${days.length > 1 ? 's' : ''}, avec l’intensité et les symptômes.` })) return
+    removeDays(days)
+  }
   const setBlockIntensite = (b, level) => {
     const current = blockIntensite(b, intensiteByDate)
     setDaysIntensite(blockDays(b), current === level ? null : level)

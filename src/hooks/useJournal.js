@@ -18,14 +18,15 @@ export function useJournal(date) {
     const request = ++requestRef.current
     if (!date || !user?.id) { setEntries([]); setLoading(false); return }
     setLoading(true)
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('journal')
       .select('*')
       .eq('date', date)
       .eq('user_id', user.id)
       .order('created_at', { ascending: true })
     if (request !== requestRef.current) return
-    setEntries(data || [])
+    // Lecture ratée : on garde ce jour tel qu'il était affiché.
+    setEntries(prev => (error ? prev.filter(e => e.date === date) : data || []))
     setLoading(false)
   }, [date, user?.id])
 

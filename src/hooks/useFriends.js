@@ -30,10 +30,11 @@ export function useFriends() {
   const load = useCallback(async () => {
     if (!user) { setFriends([]); setIncomingRequests([]); setOutgoingRequests([]); setLoading(false); return }
     setLoading(true)
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('amities')
       .select('*')
       .order('created_at', { ascending: false })
+    if (error) { setLoading(false); return }
     const rows = data || []
 
     setFriends(

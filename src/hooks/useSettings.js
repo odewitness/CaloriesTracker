@@ -64,23 +64,33 @@ export function useSettings() {
     setSettings(next)
   }, [])
 
+  // Vrai une fois les réglages lus en base. Tant qu'ils ne le sont pas (coupure
+  // au démarrage), l'écran montre les valeurs par défaut : les enregistrer
+  // écraserait les vrais réglages.
+  const loadedRef = useRef(false)
+
   // Sérialise les écritures Supabase : un upsert ne part qu'une fois le
   // précédent résolu, pour que l'ordre en base suive l'ordre des appels.
   const writeChain = useRef(Promise.resolve())
 
   const load = useCallback(async () => {
+    loadedRef.current = false
     if (!user) { setSettingsSynced(DEFAULTS); setLoading(false); return }
     setLoading(true)
-    const { data } = await supabase.from('settings').select('*').eq('user_id', user.id).maybeSingle()
-    if (data) {
+    const { data, error } = await supabase.from('settings').select('*').eq('user_id', user.id).maybeSingle()
+    if (error) {
+      console.error('useSettings.load error:', error)
+    } else if (data) {
       setSettingsSynced(withWater(data))
+      loadedRef.current = true
     } else {
-      const { data: created } = await supabase
+      const { data: created, error: createError } = await supabase
         .from('settings')
         .insert([{ ...DEFAULTS, user_id: user.id }])
         .select()
         .single()
       setSettingsSynced(withWater(created || {}))
+      loadedRef.current = !createError
     }
     setLoading(false)
   }, [user, setSettingsSynced])
@@ -89,17 +99,26 @@ export function useSettings() {
 
   const update = useCallback(async (patch) => {
     if (!user) return { error: 'Non connecté' }
-    const next = { ...settingsRef.current, ...patch }
-    setSettingsSynced(next)
+    if (!loadedRef.current) return { error: 'Réglages non chargés' }
+    const before = settingsRef.current
+    setSettingsSynced({ ...before, ...patch })
+    // Échec : on remet l'ancienne valeur, sauf si elle a rechangé entre-temps.
+    const rollback = () => {
+      const current = { ...settingsRef.current }
+      for (const key of Object.keys(patch)) if (current[key] === patch[key]) current[key] = before[key]
+      setSettingsSynced(current)
+    }
     writeChain.current = writeChain.current
       .then(() => supabase
         .from('settings')
-        .upsert({ ...next, user_id: user.id, updated_at: new Date().toISOString() }, { onConflict: 'user_id' }))
+        // Seulement ce qui change : un autre écran a pu modifier le reste.
+        .update({ ...patch, updated_at: new Date().toISOString() })
+        .eq('user_id', user.id))
       .then(({ error } = {}) => {
-        if (error) console.error('useSettings.update error:', error)
+        if (error) { console.error('useSettings.update error:', error); rollback() }
         return { error: error || null }
       })
-      .catch((e) => { console.error('useSettings.update error:', e); return { error: e } })
+      .catch((e) => { console.error('useSettings.update error:', e); rollback(); return { error: e } })
     return writeChain.current
   }, [user, setSettingsSynced])
 

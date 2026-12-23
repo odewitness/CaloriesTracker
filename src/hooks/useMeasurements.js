@@ -15,12 +15,12 @@ export function useMeasurements() {
   const load = useCallback(async () => {
     if (!user) { setEntries([]); setLoading(false); return }
     setLoading(true)
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('mensurations')
       .select('*')
       .eq('user_id', user.id)
       .order('date', { ascending: false })
-    setEntries(data || [])
+    if (!error) setEntries(data || [])
     setLoading(false)
   }, [user])
 

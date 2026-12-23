@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Send, Trash2, CornerDownRight } from 'lucide-react'
 import Avatar from './Avatar'
+import { useConfirm } from '../lib/confirm'
 
 function formatDate(iso) {
   const d = new Date(iso)
@@ -46,6 +47,11 @@ function CommentRow({ comment, userId, onDelete, isReply, onReplyClick }) {
 // profondeur) + formulaire d'ajout.
 // ─────────────────────────────────────────────────────────────────────────────
 export default function CommentsList({ comments, userId, onAdd, onDelete }) {
+  const confirm = useConfirm()
+  const handleDelete = async (id) => {
+    const hasReplies = comments.some(c => c.parent_id === id)
+    if (await confirm({ title: 'Supprimer ce commentaire ?', message: hasReplies ? 'Ses réponses seront supprimées aussi.' : undefined })) onDelete(id)
+  }
   const [value, setValue] = useState('')
   const [sending, setSending] = useState(false)
   const [replyingTo, setReplyingTo] = useState(null) // id du commentaire auquel on répond, ou null
@@ -89,11 +95,11 @@ export default function CommentsList({ comments, userId, onAdd, onDelete }) {
             <CommentRow
               comment={c}
               userId={userId}
-              onDelete={onDelete}
+              onDelete={handleDelete}
               onReplyClick={() => { setReplyingTo(r => r === c.id ? null : c.id); setReplyValue('') }}
             />
             {(repliesByParent[c.id] || []).map(reply => (
-              <CommentRow key={reply.id} comment={reply} userId={userId} onDelete={onDelete} isReply />
+              <CommentRow key={reply.id} comment={reply} userId={userId} onDelete={handleDelete} isReply />
             ))}
             {replyingTo === c.id && (
               <form onSubmit={e => submitReply(e, c.id)} style={{ display: 'flex', gap: 8, marginLeft: 22, marginBottom: 10 }}>

@@ -50,6 +50,7 @@ import { saveMealTemplate } from '../hooks/useMealTemplates'
 import { TodayDataProvider, useTodayData } from '../lib/TodayDataContext'
 import { useAuth } from '../lib/AuthContext'
 import { useToast } from '../lib/toast'
+import { useConfirm } from '../lib/confirm'
 import { usePlannedMealsForDate, deletePlannedMeal, deletePlannedMealSeries, markAsEaten } from '../hooks/usePlannedMeals'
 import { computeMealTargets, computeTotals, computeCalorieNeeds, MEALS_ORDER as MEALS } from '../lib/nutrients'
 import { getNutrientGaps, getGapAmount } from '../lib/ciqualExplorer'
@@ -87,6 +88,7 @@ function mealForCurrentHour() {
 // ── Contenu d'un slot jour ─────────────────────────────────────────────────
 function DaySlot({ date, onOpenModal, onOpenDetail, onOpenSource, onNavigate, focusParam }) {
   const toast = useToast()
+  const confirm = useConfirm()
   const { user } = useAuth()
   const dateStr = fmt(date)
   const isToday = dateStr === fmt(new Date())
@@ -205,6 +207,7 @@ function DaySlot({ date, onOpenModal, onOpenDetail, onOpenSource, onNavigate, fo
     setSportSheet(null)
   }
   const handleDeleteSport = async (id) => {
+    if (!await confirm({ title: 'Supprimer cette séance ?' })) return
     const { error } = await removeSport(id)
     toast(error ? 'Erreur, rien n’a été supprimé' : 'Supprimé')
     setSportSheet(null)
@@ -222,6 +225,7 @@ function DaySlot({ date, onOpenModal, onOpenDetail, onOpenSource, onNavigate, fo
     setStoolSheet(null)
   }
   const handleDeleteStool = async (id) => {
+    if (!await confirm({ title: 'Supprimer ce passage ?' })) return
     const { error } = await removeStool(id)
     toast(error ? 'Erreur, rien n’a été supprimé' : 'Supprimé')
     setStoolSheet(null)
@@ -239,6 +243,7 @@ function DaySlot({ date, onOpenModal, onOpenDetail, onOpenSource, onNavigate, fo
     setStoolSheet(null)
   }
   const handleDeleteSymptom = async (id) => {
+    if (!await confirm({ title: 'Supprimer ce symptôme ?' })) return
     const { error } = await removeSymptom(id)
     toast(error ? 'Erreur, rien n’a été supprimé' : 'Supprimé')
     setStoolSheet(null)
@@ -267,6 +272,7 @@ function DaySlot({ date, onOpenModal, onOpenDetail, onOpenSource, onNavigate, fo
     setSleepSheet(null)
   }
   const handleDeleteSleep = async () => {
+    if (!await confirm({ title: 'Supprimer cette nuit ?' })) return
     const { error } = await removeSleep()
     toast(error ? 'Erreur, rien n’a été supprimé' : 'Supprimé')
     setSleepSheet(null)

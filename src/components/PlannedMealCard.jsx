@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Check, Trash2, ChevronRight, CalendarX } from 'lucide-react'
 import { fmt } from '../lib/dates'
+import { useConfirm } from '../lib/confirm'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // PlannedMealCard — carte compacte pour un repas planifié (repas_planifies).
@@ -16,6 +17,7 @@ import { fmt } from '../lib/dates'
 //                          repas type / aliment)
 // ─────────────────────────────────────────────────────────────────────────────
 export default function PlannedMealCard({ repas, onMarkEaten, onDelete, onDeleteSeries, onOpenSource }) {
+  const confirm = useConfirm()
   const [busy, setBusy] = useState(false)
   const items = repas.items || []
   const totalKcal = items.reduce((s, i) => s + (i.energie_kcal || 0), 0)
@@ -30,7 +32,7 @@ export default function PlannedMealCard({ repas, onMarkEaten, onDelete, onDelete
   }
 
   const handleDeleteSeries = async () => {
-    if (!window.confirm('Supprimer toute la série récurrente ?')) return
+    if (!await confirm({ title: `Supprimer toute la série « ${repas.nom} » ?`, message: 'Tous les repas prévus de cette série seront supprimés.' })) return
     setBusy(true)
     await onDeleteSeries(repas.recurrence_group_id)
     setBusy(false)

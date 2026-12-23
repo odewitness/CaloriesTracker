@@ -2,6 +2,7 @@ import React, { Suspense, useEffect, useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, CornerUpLeft, Plus, Check, Trash2, Wand2, ChefHat, Pencil, MoreVertical } from 'lucide-react'
 import { useAuth } from '../lib/AuthContext'
 import { useToast } from '../lib/toast'
+import { useConfirm } from '../lib/confirm'
 import { MEALS_ORDER, computeTotals } from '../lib/nutrients'
 import { deviationLevel } from '../lib/mealPlanner'
 import { deletePlannedMeal, deletePlannedMeals } from '../hooks/usePlannedMeals'
@@ -94,6 +95,7 @@ function weekAvgTotals(plannedByDate, days, mealSet, plannedDays) {
 export default function WeekMenuBoard({ anchorDate, plannedByDate, settings, onChangeWeek, onGoToday, onRefetch }) {
   const { user } = useAuth()
   const toast = useToast()
+  const confirm = useConfirm()
   const [planSlot, setPlanSlot] = useState(null)   // { date: 'YYYY-MM-DD', meal } | null
   const [menuFor, setMenuFor] = useState(null)     // repas.id dont le petit menu d'actions ⋮ est ouvert
   const [pickFor, setPickFor] = useState(null)     // repas.id dont le choix « quelle recette voir » est ouvert
@@ -187,6 +189,8 @@ export default function WeekMenuBoard({ anchorDate, plannedByDate, settings, onC
 
   const handleRemovePlan = async () => {
     if (!weekPlanRows.length) return
+    const count = weekPlanRows.length
+    if (!await confirm({ title: 'Retirer le plan de cette semaine ?', message: `${count} repas prévu${count > 1 ? 's' : ''} par le plan ${count > 1 ? 'seront retirés' : 'sera retiré'}.`, confirmLabel: 'Retirer' })) return
     setRemovingPlan(true)
     const { error } = await deletePlannedMeals(weekPlanRows.map(r => r.id), user.id)
     if (!error) {

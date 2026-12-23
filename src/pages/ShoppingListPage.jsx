@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react'
 import { Plus, ChevronLeft, Trash2, X, Check, ShoppingCart, Pencil, Lightbulb } from 'lucide-react'
 import { useToast } from '../lib/toast'
+import { useConfirm } from '../lib/confirm'
 import { useShoppingLists, useShoppingListItems, itemIdentity } from '../hooks/useShoppingLists'
 import { useGroceriesSuggestions } from '../hooks/useGroceriesSuggestions'
 import { findField } from '../lib/ciqualExplorer'
@@ -248,6 +249,7 @@ function SuggestionsSection({ existingKeys, onAdd }) {
 // ─────────────────────────────────────────────────────────────────────────────
 function ListeDetail({ liste, onBack }) {
   const toast = useToast()
+  const confirm = useConfirm()
   const { items, loading, addItems, addRecetteIngredients, addRepasItems, addPlannedItems, addSuggestedItem, toggleChecked, deleteItem, clearChecked } = useShoppingListItems(liste.id)
   const [menuOpen, setMenuOpen] = useState(false)
   const [quickAddOpen, setQuickAddOpen] = useState(false)
@@ -282,6 +284,16 @@ function ListeDetail({ liste, onBack }) {
     toast('✓ Ajouté')
   }
 
+  const handleClearChecked = async () => {
+    if (!await confirm({ title: 'Vider les articles cochés ?', message: `${checkedCount} article${checkedCount > 1 ? 's' : ''} ${checkedCount > 1 ? 'seront supprimés' : 'sera supprimé'} de la liste.`, confirmLabel: 'Vider' })) return
+    const { error } = await clearChecked()
+    toast(error ? 'Erreur, rien n’a été supprimé' : 'Cochés supprimés')
+  }
+  const handleDeleteItem = async (id) => {
+    const { error } = await deleteItem(id)
+    if (error) toast('Erreur, rien n’a été supprimé')
+  }
+
   const handleFoodPickerConfirm = async (food, qty) => {
     const source = food._source === 'custom' ? 'custom' : food._source === 'off' ? 'off' : 'ciqual'
     const refId  = source === 'ciqual' ? food.alim_code : source === 'custom' ? food.id : null
@@ -307,7 +319,7 @@ function ListeDetail({ liste, onBack }) {
         </div>
         {checkedCount > 0 && (
           <button
-            onClick={async () => { await clearChecked(); toast('Cochés supprimés') }}
+            onClick={handleClearChecked}
             style={{ fontSize: 12, fontWeight: 700, color: 'var(--coral)', fontFamily: 'var(--font)', flexShrink: 0 }}
           >
             Vider les cochés
@@ -330,7 +342,7 @@ function ListeDetail({ liste, onBack }) {
               {cat}
             </div>
             {catItems.map(item => (
-              <ItemRow key={item.id} item={item} onToggle={toggleChecked} onDelete={deleteItem} fodmapHint={fodmapHints?.[item.id] ?? null} />
+              <ItemRow key={item.id} item={item} onToggle={toggleChecked} onDelete={handleDeleteItem} fodmapHint={fodmapHints?.[item.id] ?? null} />
             ))}
           </div>
         ))}
@@ -450,10 +462,17 @@ function ListeCard({ liste, onOpen, onDelete, onRename }) {
 // ─────────────────────────────────────────────────────────────────────────────
 export default function ShoppingListPage() {
   const toast = useToast()
+  const confirm = useConfirm()
   const { listes, loading, createListe, renameListe, deleteListe } = useShoppingLists()
   const [openListe, setOpenListe] = useState(null)
   const [creating, setCreating] = useState(false)
   const [renaming, setRenaming] = useState(null)
+
+  const handleDeleteListe = async (liste) => {
+    if (!await confirm({ title: `Supprimer « ${liste.nom} » ?`, message: 'La liste et tous ses articles seront supprimés.' })) return
+    const { error } = await deleteListe(liste.id)
+    toast(error ? 'Erreur, rien n’a été supprimé' : 'Liste supprimée')
+  }
 
   if (openListe) {
     return <ListeDetail liste={openListe} onBack={() => setOpenListe(null)} />
@@ -486,7 +505,7 @@ export default function ShoppingListPage() {
           liste={l}
           onOpen={setOpenListe}
           onRename={(liste) => setRenaming(liste)}
-          onDelete={async (id) => { await deleteListe(id); toast('Liste supprimée') }}
+          onDelete={() => handleDeleteListe(l)}
         />
       ))}
 

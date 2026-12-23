@@ -6,6 +6,7 @@ import { useSettings } from '../hooks/useSettings'
 import { useSportRange } from '../hooks/useSport'
 import { useProfile } from '../hooks/useProfile'
 import { useToast } from '../lib/toast'
+import { useConfirm } from '../lib/confirm'
 import { todayStr } from '../lib/dates'
 import Loader from '../components/Loader'
 import EmptyState from '../components/EmptyState'
@@ -125,6 +126,7 @@ function HistoryCard({ entry, onEdit, onDelete }) {
 
 export default function MeasurementsPage() {
   const toast = useToast()
+  const confirm = useConfirm()
   const { entries, loading, save, deleteEntry } = useMeasurements()
   const { days: cycleDays } = useCycle()
   const { settings } = useSettings()
@@ -196,8 +198,11 @@ export default function MeasurementsPage() {
   }
 
   const handleDelete = async (id) => {
+    const entry = entries.find(e => e.id === id)
+    const day = entry && new Date(entry.date + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
+    if (!await confirm({ title: day ? `Supprimer le relevé du ${day} ?` : 'Supprimer ce relevé ?', message: 'Le poids et les mesures de ce jour seront supprimés.' })) return
     const { error } = await deleteEntry(id)
-    if (!error) toast('Supprimé')
+    toast(error ? 'Erreur, rien n’a été supprimé' : 'Supprimé')
   }
 
   if (loading) return <Loader />

@@ -1,6 +1,7 @@
 import React, { Suspense, useState, useEffect, useRef } from 'react'
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom'
 import { ToastProvider } from './lib/toast'
+import { ConfirmProvider } from './lib/confirm'
 import { AuthProvider, useAuth } from './lib/AuthContext'
 import { useProfile } from './hooks/useProfile'
 import AuthPage from './pages/AuthPage'
@@ -8,6 +9,7 @@ import ResetPasswordPage from './pages/ResetPasswordPage'
 import TodayPage from './pages/TodayPage'
 import Loader from './components/Loader'
 import ErrorBoundary from './components/ErrorBoundary'
+import ConnectionBanner from './components/ConnectionBanner'
 import Avatar from './components/Avatar'
 import { lazyWithReload } from './lib/lazyWithReload'
 import { useFriends } from './hooks/useFriends'
@@ -238,7 +240,7 @@ function ProfileButton({ onClick, onCalendarClick, onWhatsNewClick, onSocialClic
   )
 }
 
-function AppShell() {
+function AppShell({ onReload }) {
   const navigate = useNavigate()
   const location = useLocation()
   const { incomingRequests } = useFriends()
@@ -389,6 +391,8 @@ function AppShell() {
         </ErrorBoundary>
       </div>
 
+      <ConnectionBanner onRetry={onReload} />
+
       <nav className="bottom-nav">
         {TABS.map(t => {
           const Icon = t.icon
@@ -414,6 +418,7 @@ function AppShell() {
                   <CloseIcon />
                 </button>
               </div>
+              <ConnectionBanner onRetry={onReload} />
               <div style={{ flex: 1, minHeight: 0, position: 'relative', overflowY: 'auto' }}>
                 <ProfilePage />
               </div>
@@ -427,6 +432,7 @@ function AppShell() {
                   <CloseIcon />
                 </button>
               </div>
+              <ConnectionBanner onRetry={onReload} />
               <div style={{ flex: 1, minHeight: 0, position: 'relative', overflowY: 'auto' }}>
                 <CalendarPage />
               </div>
@@ -440,6 +446,7 @@ function AppShell() {
                   <CloseIcon />
                 </button>
               </div>
+              <ConnectionBanner onRetry={onReload} />
               <div style={{ flex: 1, minHeight: 0, position: 'relative', overflowY: 'auto' }}>
                 <ExplorerPage />
               </div>
@@ -453,6 +460,7 @@ function AppShell() {
                   <CloseIcon />
                 </button>
               </div>
+              <ConnectionBanner onRetry={onReload} />
               <div style={{ flex: 1, minHeight: 0, position: 'relative', overflowY: 'auto' }}>
                 <WhatsNewPage />
               </div>
@@ -466,6 +474,7 @@ function AppShell() {
                   <CloseIcon />
                 </button>
               </div>
+              <ConnectionBanner onRetry={onReload} />
               <div style={{ flex: 1, minHeight: 0, position: 'relative', overflowY: 'auto' }}>
                 <MeasurementsPage />
               </div>
@@ -479,6 +488,7 @@ function AppShell() {
                   <CloseIcon />
                 </button>
               </div>
+              <ConnectionBanner onRetry={onReload} />
               <div style={{ flex: 1, minHeight: 0, position: 'relative', overflowY: 'auto' }}>
                 <CycleInfoPage />
               </div>
@@ -492,6 +502,7 @@ function AppShell() {
                   <CloseIcon />
                 </button>
               </div>
+              <ConnectionBanner onRetry={onReload} />
               <div style={{ flex: 1, minHeight: 0, position: 'relative', overflowY: 'auto' }}>
                 <SocialPage
                   hasUnseenActivity={hasSocialActivity}
@@ -513,6 +524,8 @@ function AppShell() {
 
 function Gate() {
   const { session, authLoading } = useAuth()
+  // Changer la clé recrée les écrans, donc relance toutes les lectures.
+  const [reloadCount, setReloadCount] = useState(0)
 
   if (authLoading) {
     return (
@@ -522,7 +535,7 @@ function Gate() {
     )
   }
 
-  return session ? <AppShell /> : <AuthPage />
+  return session ? <AppShell key={reloadCount} onReload={() => setReloadCount(n => n + 1)} /> : <AuthPage />
 }
 
 export default function App() {
@@ -530,10 +543,12 @@ export default function App() {
     <ErrorBoundary>
       <AuthProvider>
         <ToastProvider>
-          <Routes>
-            <Route path="/reset-password" element={<ResetPasswordPage />} />
-            <Route path="*" element={<Gate />} />
-          </Routes>
+          <ConfirmProvider>
+            <Routes>
+              <Route path="/reset-password" element={<ResetPasswordPage />} />
+              <Route path="*" element={<Gate />} />
+            </Routes>
+          </ConfirmProvider>
         </ToastProvider>
       </AuthProvider>
     </ErrorBoundary>

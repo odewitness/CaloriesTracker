@@ -7,6 +7,7 @@ import { useCycle } from '../hooks/useCycle'
 import { usePushSubscription } from '../hooks/usePushSubscription'
 import { useAuth } from '../lib/AuthContext'
 import { useToast } from '../lib/toast'
+import { useConfirm } from '../lib/confirm'
 import {
   User, Scale, Target, UtensilsCrossed, Droplet, Bell, Lightbulb,
   LogOut, ChevronRight, ChevronDown, Info, HeartPulse, Dumbbell, Camera, Wheat, Moon, Activity,
@@ -37,6 +38,7 @@ const GOAL_FIELDS = ['goal_kcal', 'goal_proteines', 'goal_glucides', 'goal_lipid
 
 export default function ProfilePage() {
   const toast = useToast()
+  const confirm = useConfirm()
   const navigate = useNavigate()
   const location = useLocation()
   const { user, signOut } = useAuth()
@@ -161,6 +163,7 @@ export default function ProfilePage() {
   }
 
   const handleRemoveAvatar = async () => {
+    if (!await confirm({ title: 'Retirer ta photo ?', confirmLabel: 'Retirer' })) return
     setAvatarBusy(true)
     const { error } = await removeAvatar()
     setAvatarBusy(false)

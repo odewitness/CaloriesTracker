@@ -8,6 +8,16 @@
 export const CHANGELOG = [
   {
     date: '2026-12-23',
+    title: 'Plus de suppression par erreur',
+    description: "L'app te demande maintenant confirmation avant de supprimer une liste de courses, une recette, un repas type, un aliment, un relevé, une séance, une nuit, un partage ou une amie.",
+  },
+  {
+    date: '2026-12-23',
+    title: 'Un message clair quand le réseau coupe',
+    description: "Si tes données n'arrivent pas à se charger, un bandeau te le dit et te propose de réessayer, au lieu d'afficher une page vide. Tes réglages sont aussi mieux protégés en cas de coupure.",
+  },
+  {
+    date: '2026-12-23',
     title: 'Historique : ta série ne retombe plus à zéro',
     description: "Ta série en cours reste affichée le matin, avant ton premier repas, et la journée en cours ne compte plus comme un déficit. « Jours dans l'objectif », série et record suivent maintenant la même règle que les cases vertes : entre ton objectif et 300 kcal en dessous. Tes chiffres peuvent donc changer un peu. Dans le calendrier, aujourd'hui ne passe plus en rouge tant que ta journée n'est pas finie.",
   },

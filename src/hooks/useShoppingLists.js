@@ -25,12 +25,12 @@ export function useShoppingLists() {
   const load = useCallback(async () => {
     if (!user) { setListes([]); setLoading(false); return }
     setLoading(true)
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('listes_courses')
       .select('*')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false })
-    setListes(data || [])
+    if (!error) setListes(data || [])
     setLoading(false)
   }, [user])
 
@@ -80,13 +80,13 @@ export function useShoppingListItems(listeId) {
   const load = useCallback(async () => {
     if (!listeId || !user) { setItems([]); setLoading(false); return }
     setLoading(true)
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('liste_courses_items')
       .select('*')
       .eq('liste_id', listeId)
       .eq('user_id', user.id)
       .order('nom', { ascending: true })
-    setItems(data || [])
+    setItems(prev => (error ? prev.filter(x => x.liste_id === listeId) : data || []))
     setLoading(false)
   }, [listeId, user])
 
@@ -336,24 +336,28 @@ export function useShoppingListItems(listeId) {
   }
 
   const deleteItem = async (id) => {
+    const previous = items
     setItems(it => it.filter(x => x.id !== id))
     const { error } = await supabase
       .from('liste_courses_items')
       .delete()
       .eq('id', id)
       .eq('user_id', user.id)
+    if (error) setItems(previous)
     return { error }
   }
 
   const clearChecked = async () => {
     const checkedIds = items.filter(i => i.checked).map(i => i.id)
     if (checkedIds.length === 0) return { error: null }
+    const previous = items
     setItems(it => it.filter(x => !x.checked))
     const { error } = await supabase
       .from('liste_courses_items')
       .delete()
       .in('id', checkedIds)
       .eq('user_id', user.id)
+    if (error) setItems(previous)
     return { error }
   }
 

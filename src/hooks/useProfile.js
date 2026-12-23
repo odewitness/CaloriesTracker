@@ -11,8 +11,8 @@ export function useProfile() {
   const fetchProfile = useCallback(async () => {
     if (!user) { setProfile(null); setLoading(false); return }
     setLoading(true)
-    const { data } = await supabase.from('profiles').select('*').eq('id', user.id).single()
-    setProfile(data || null)
+    const { data, error } = await supabase.from('profiles').select('*').eq('id', user.id).single()
+    if (!error) setProfile(data || null)
     setLoading(false)
   }, [user])
 
@@ -20,6 +20,8 @@ export function useProfile() {
 
   const updateProfile = async (patch) => {
     if (!user) return { error: 'Non connecté' }
+    // Profil non chargé (coupure) : les champs vides de l'écran effaceraient les vrais.
+    if (!profile) return { error: 'Profil non chargé' }
     const { data, error } = await supabase
       .from('profiles')
       .update({ ...patch, updated_at: new Date().toISOString() })

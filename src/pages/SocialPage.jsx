@@ -11,6 +11,7 @@ import { scaleFood } from '../lib/nutrients'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
 import { useToast } from '../lib/toast'
+import { useConfirm } from '../lib/confirm'
 import Loader from '../components/Loader'
 import EmptyState from '../components/EmptyState'
 import Avatar from '../components/Avatar'
@@ -179,6 +180,14 @@ const ACTION_BTN = { width: 30, height: 30, borderRadius: 9, display: 'flex', al
 // AmisTab — recherche/demande/liste d'amies
 // ─────────────────────────────────────────────────────────────────────────────
 function AmisTab() {
+  const toast = useToast()
+  const confirm = useConfirm()
+  const handleRemoveFriend = async (friend) => {
+    const name = friend.pseudo || friend.prenom || 'cette personne'
+    if (!await confirm({ title: `Retirer ${name} de tes amies ?`, message: 'Vous ne verrez plus vos partages. Il faudra une nouvelle demande pour vous retrouver.', confirmLabel: 'Retirer' })) return
+    const { error } = await removeOrDecline(friend.id)
+    toast(error ? 'Erreur, rien n’a changé' : 'Amie retirée')
+  }
   const { friends, incomingRequests, outgoingRequests, loading, searchByPseudo, sendRequest, acceptRequest, removeOrDecline } = useFriends()
 
   if (loading) return <Loader />
@@ -239,7 +248,7 @@ function AmisTab() {
         <div className="card" style={{ padding: '0 16px', marginBottom: 20 }}>
           {friends.map(f => (
             <PersonRow key={f.id} userId={f.friendId} pseudo={f.pseudo} prenom={f.prenom}>
-              <button onClick={() => removeOrDecline(f.id)} style={{ ...ACTION_BTN, background: 'var(--gray-bg)', color: 'var(--text-hint)' }} aria-label="Retirer">
+              <button onClick={() => handleRemoveFriend(f)} style={{ ...ACTION_BTN, background: 'var(--gray-bg)', color: 'var(--text-hint)' }} aria-label="Retirer">
                 <UserMinus size={15} />
               </button>
             </PersonRow>
@@ -253,7 +262,7 @@ function AmisTab() {
 // ─────────────────────────────────────────────────────────────────────────────
 // PartageDetailContainer — charge un partage par id et affiche son détail
 // ─────────────────────────────────────────────────────────────────────────────
-function PartageDetailContainer({ partageId, onClose, onDeleted, deletePartage }) {
+function PartageDetailContainer({ partageId, onClose, deletePartage }) {
   const toast = useToast()
   const { user } = useAuth()
   const { partage, ingredients, reactions, comments, loading, toggleReaction, addComment, deleteComment } = usePartageDetail(partageId)
@@ -322,7 +331,7 @@ function PartageDetailContainer({ partageId, onClose, onDeleted, deletePartage }
       ingredients={ingredients}
       loading={loading}
       isOwn={isOwn}
-      onDelete={async () => { await deletePartage({ id: partageId, _type: 'recette' }); onDeleted() }}
+      onDelete={() => deletePartage({ id: partageId, _type: 'recette' })}
       onAddToMyRecipes={!isOwn && partage ? addToMyRecipes : undefined}
       onClose={onClose}
       reactionsSlot={partage && <ReactionBar reactions={reactions} userId={user.id} onToggle={toggleReaction} />}
@@ -335,7 +344,7 @@ function PartageDetailContainer({ partageId, onClose, onDeleted, deletePartage }
 // JournalPartageDetailContainer — charge un partage de journée/repas par id
 // et affiche son détail
 // ─────────────────────────────────────────────────────────────────────────────
-function JournalPartageDetailContainer({ partageId, onClose, onDeleted, deletePartage }) {
+function JournalPartageDetailContainer({ partageId, onClose, deletePartage }) {
   const { user } = useAuth()
   const { partage, aliments, reactions, comments, loading, toggleReaction, addComment, deleteComment } = useJournalPartageDetail(partageId)
   const isOwn = partage?.auteur_id === user.id
@@ -346,7 +355,7 @@ function JournalPartageDetailContainer({ partageId, onClose, onDeleted, deletePa
       aliments={aliments}
       loading={loading}
       isOwn={isOwn}
-      onDelete={async () => { await deletePartage({ id: partageId, _type: 'journal' }); onDeleted() }}
+      onDelete={() => deletePartage({ id: partageId, _type: 'journal' })}
       onClose={onClose}
       reactionsSlot={partage && <ReactionBar reactions={reactions} userId={user.id} onToggle={toggleReaction} />}
       commentsSlot={partage && <CommentsList comments={comments} userId={user.id} onAdd={addComment} onDelete={deleteComment} />}
@@ -357,7 +366,7 @@ function JournalPartageDetailContainer({ partageId, onClose, onDeleted, deletePa
 // ─────────────────────────────────────────────────────────────────────────────
 // SportPartageDetailContainer — charge un partage de sport (séance / semaine)
 // ─────────────────────────────────────────────────────────────────────────────
-function SportPartageDetailContainer({ partageId, onClose, onDeleted, deletePartage }) {
+function SportPartageDetailContainer({ partageId, onClose, deletePartage }) {
   const { user } = useAuth()
   const { partage, reactions, comments, loading, toggleReaction, addComment, deleteComment } = useSportPartageDetail(partageId)
   const isOwn = partage?.auteur_id === user.id
@@ -367,7 +376,7 @@ function SportPartageDetailContainer({ partageId, onClose, onDeleted, deletePart
       partage={partage}
       loading={loading}
       isOwn={isOwn}
-      onDelete={async () => { await deletePartage({ id: partageId, _type: 'sport' }); onDeleted() }}
+      onDelete={() => deletePartage({ id: partageId, _type: 'sport' })}
       onClose={onClose}
       reactionsSlot={partage && <ReactionBar reactions={reactions} userId={user.id} onToggle={toggleReaction} />}
       commentsSlot={partage && <CommentsList comments={comments} userId={user.id} onAdd={addComment} onDelete={deleteComment} />}
@@ -491,11 +500,15 @@ function NotificationsTab({ items, loading, onOpen }) {
 export default function SocialPage({ hasUnseenActivity, activityItems, activityLoading, markActivitySeen }) {
   const [tab, setTab] = useState('fil')
   const toast = useToast()
+  const confirm = useConfirm()
   const { partages, reactionsByPartage, commentCounts, loading, deletePartage, toggleReaction } = useFeed()
   const [selected, setSelected] = useState(null) // partage complet ({ id, _type }) | null
 
   const handleDelete = async (partage) => {
-    await deletePartage(partage)
+    if (!await confirm({ title: 'Retirer ce partage ?', message: 'Tes amies ne le verront plus. Ses réactions et commentaires seront supprimés.', confirmLabel: 'Retirer' })) return
+    const { error } = await deletePartage(partage)
+    if (error) { toast('Erreur, rien n’a été supprimé'); return }
+    setSelected(null)
     toast('Partage retiré')
   }
 
@@ -547,25 +560,22 @@ export default function SocialPage({ hasUnseenActivity, activityItems, activityL
       {selected?._type === 'recette' && (
         <PartageDetailContainer
           partageId={selected.id}
-          deletePartage={deletePartage}
+          deletePartage={handleDelete}
           onClose={() => setSelected(null)}
-          onDeleted={() => { setSelected(null); toast('Partage retiré') }}
         />
       )}
       {selected?._type === 'journal' && (
         <JournalPartageDetailContainer
           partageId={selected.id}
-          deletePartage={deletePartage}
+          deletePartage={handleDelete}
           onClose={() => setSelected(null)}
-          onDeleted={() => { setSelected(null); toast('Partage retiré') }}
         />
       )}
       {selected?._type === 'sport' && (
         <SportPartageDetailContainer
           partageId={selected.id}
-          deletePartage={deletePartage}
+          deletePartage={handleDelete}
           onClose={() => setSelected(null)}
-          onDeleted={() => { setSelected(null); toast('Partage retiré') }}
         />
       )}
     </div>

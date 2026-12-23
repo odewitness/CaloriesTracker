@@ -2,6 +2,7 @@ import React, { forwardRef, useImperativeHandle, useState, useEffect, useMemo } 
 import { Trash2, ChevronDown, Check, Pencil, UtensilsCrossed, CalendarPlus, MoreVertical, Search, X, ArrowUpDown } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useToast } from '../lib/toast'
+import { useConfirm } from '../lib/confirm'
 import { useAuth } from '../lib/AuthContext'
 import AddFoodModal from './AddFoodModal'
 import PlanMealModal from './PlanMealModal'
@@ -176,6 +177,7 @@ function MealTemplateCard({ repas, onDelete, onEdit, onAddToJournal, onPlan }) {
 // ─────────────────────────────────────────────────────────────────────────────
 const MealTemplatesSection = forwardRef(function MealTemplatesSection({ active }, ref) {
   const toast = useToast()
+  const confirm = useConfirm()
   const { user } = useAuth()
   const [repasList, setRepasList] = useState([])
   const [loading, setLoading] = useState(true)
@@ -249,6 +251,8 @@ const MealTemplatesSection = forwardRef(function MealTemplatesSection({ active }
   }
 
   const handleDelete = async (id) => {
+    const nom = repasList.find(r => r.id === id)?.nom || 'ce repas type'
+    if (!await confirm({ title: `Supprimer « ${nom} » ?`, message: 'Tes journées déjà notées ne changent pas.' })) return
     const { error } = await deleteMealTemplate(id, user.id)
     if (!error) { setRepasList(r => r.filter(x => x.id !== id)); toast('Supprimé') }
     else toast('Erreur')

@@ -9,6 +9,7 @@ import { useRecipes } from '../hooks/useRecipes'
 import { useMealTemplatesList } from '../hooks/useMealTemplates'
 import { useSettings } from '../hooks/useSettings'
 import { useToast } from '../lib/toast'
+import { useConfirm } from '../lib/confirm'
 import { addDaysStr } from '../lib/mealPlannerApply'
 import { recipePortionMacros, templateServingMacros } from '../lib/mealPlanner'
 import RecipeDetailWrapper from './RecipeDetailWrapper'
@@ -38,6 +39,7 @@ export default function BatchCookingModal({ onClose, semaine }) {
   const cookMode = useWakeLock()
   const { user } = useAuth()
   const toast = useToast()
+  const confirm = useConfirm()
   const { items, loading, addSources, toggleFait, setPortions, removeItem, clearDone } = useBatchCooking(semaine)
   const { recettes, ingredientsByRecette, loading: loadingRecipes } = useRecipes()
   const { repasTypes, loading: loadingTemplates } = useMealTemplatesList()
@@ -136,6 +138,7 @@ export default function BatchCookingModal({ onClose, semaine }) {
   }
 
   const handleClearDone = async () => {
+    if (!await confirm({ title: 'Retirer les éléments faits ?', message: 'Ils quitteront Ma fournée. Tes recettes restent en place.', confirmLabel: 'Retirer' })) return
     const { error } = await clearDone()
     if (error) { toast('Erreur'); return }
     toast('Éléments faits retirés')

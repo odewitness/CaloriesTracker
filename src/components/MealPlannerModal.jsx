@@ -7,6 +7,7 @@ import { useShoppingLists, useShoppingListItems } from '../hooks/useShoppingList
 import { useBatchCooking, removePlanFromBatch } from '../hooks/useBatchCooking'
 import { useAuth } from '../lib/AuthContext'
 import { useToast } from '../lib/toast'
+import { useConfirm } from '../lib/confirm'
 import { deviationLevel, batchSummary, slotGroupKey, MACRO_STRICTNESS_LEVELS, MACRO_STRICTNESS_LABELS } from '../lib/mealPlanner'
 import { addDaysStr, stashAppliedPlan, readAppliedPlans, removeAppliedPlan } from '../lib/mealPlannerApply'
 import { mondayOf } from '../lib/dates'
@@ -1168,6 +1169,7 @@ export default function MealPlannerModal({ onClose, onApplied, defaultStartDate,
   useBackButton(onClose)
   const planner = useMealPlanner({ defaultStartDate })
   const toast = useToast()
+  const confirm = useConfirm()
   const [step, setStep] = useState('config')
   const [applying, setApplying] = useState(false)
   const [applyResult, setApplyResult] = useState(null)
@@ -1292,6 +1294,7 @@ export default function MealPlannerModal({ onClose, onApplied, defaultStartDate,
   }
 
   const handleDeletePlan = async (id) => {
+    if (!await confirm({ title: 'Supprimer ce plan enregistré ?', message: 'Les repas déjà placés dans ton calendrier restent en place.' })) return
     const { error } = await deletePlan(id)
     if (error) { toast('Erreur'); return }
     if (id === savedPlanId) setSavedPlanId(null)
@@ -1400,6 +1403,7 @@ export default function MealPlannerModal({ onClose, onApplied, defaultStartDate,
 
   const handleRemovePlan = async () => {
     if (!applyResult?.groupId) return
+    if (!await confirm({ title: 'Retirer tout le plan du calendrier ?', message: 'Ce que le plan a ajouté à Ma fournée sera retiré aussi.', confirmLabel: 'Retirer' })) return
     setRemoving(true)
     const { error } = await removePlanEverywhere(applyResult.groupId)
     setRemoving(false)
