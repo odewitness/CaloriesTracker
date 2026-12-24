@@ -306,9 +306,10 @@ export function useMealPlanner({ defaultStartDate } = {}) {
   const effectiveMealConfig = pinPlacement.mealConfig
 
   const health = config.health || NO_HEALTH
+  const mealCount = Object.keys(effectiveMealConfig).length
   const healthGuard = useMemo(
-    () => createHealthGuard(health, { profileOf: id => healthProfiles.get(id), foodProfileOf }),
-    [health, healthProfiles, foodProfileOf],
+    () => createHealthGuard(health, { profileOf: id => healthProfiles.get(id), foodProfileOf, mealCount }),
+    [health, healthProfiles, foodProfileOf, mealCount],
   )
 
   // Recettes réellement tirables par catégorie prévue, avec les filtres du
@@ -335,8 +336,8 @@ export function useMealPlanner({ defaultStartDate } = {}) {
   // Combien de recettes passeraient ces critères-là, pris seuls (les autres
   // filtres restant appliqués) : affiché à côté de chaque critère.
   const countForHealth = useCallback((criteria) => new Set(
-    Object.entries(beforeHealthByCategory).flatMap(([cat, ids]) => ids.filter(id => checkHealth(healthProfiles.get(id), criteria, cat).ok)),
-  ).size, [beforeHealthByCategory, healthProfiles])
+    Object.entries(beforeHealthByCategory).flatMap(([cat, ids]) => ids.filter(id => checkHealth(healthProfiles.get(id), criteria, cat, mealCount).ok)),
+  ).size, [beforeHealthByCategory, healthProfiles, mealCount])
   const possibleCount = useMemo(
     () => new Set(Object.values(possibleByCategory).flat()).size,
     [possibleByCategory],
@@ -727,6 +728,7 @@ export function useMealPlanner({ defaultStartDate } = {}) {
     foodProfileOf,
     countForHealth,
     fodmapFailed,
+    mealCount,
     // plan
     plan,
     generating,

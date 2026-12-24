@@ -1,6 +1,6 @@
 import React from 'react'
 import { AlertTriangle, Check } from 'lucide-react'
-import { GL_CRITERIA, FODMAP_CRITERIA, HEALTH_MINERALS, NO_HEALTH, richAmount, formatAmount } from '../lib/plannerHealth'
+import { GL_CRITERIA, DEFAULT_GL, glMealMax, FODMAP_CRITERIA, HEALTH_MINERALS, NO_HEALTH, richAmount, formatAmount } from '../lib/plannerHealth'
 import { getRecipeCategoryIcon } from '../lib/categoryIcons'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -10,7 +10,7 @@ import { getRecipeCategoryIcon } from '../lib/categoryIcons'
 // voir l'effet avant de générer.
 //
 // Props : health ({ gl, fodmap, minerals }), onChange(health), countFor(health),
-// remaining ([{ categorie, count, wanted }]), fodmapFailed
+// remaining ([{ categorie, count, wanted }]), fodmapFailed, mealCount (repas du plan)
 // ─────────────────────────────────────────────────────────────────────────────
 
 const plural = (n) => `${n} recette${n > 1 ? 's' : ''}`
@@ -67,10 +67,11 @@ function Choices({ options, value, onPick, countOf }) {
   )
 }
 
-export default function PlannerHealthSection({ health, onChange, countFor, remaining, fodmapFailed }) {
+export default function PlannerHealthSection({ health, onChange, countFor, remaining, fodmapFailed, mealCount }) {
   const set = (patch) => onChange({ ...health, ...patch })
   const active = !!(health.gl || health.fodmap || health.minerals.length)
   const count = (patch) => countFor({ ...NO_HEALTH, ...patch })
+  const glOptions = GL_CRITERIA.map(c => ({ ...c, hint: `${c.name} : ${glMealMax(c, mealCount)} au plus par repas, dessert compris. ${c.note}` }))
   const toggleMineral = (key) => set({
     minerals: health.minerals.includes(key) ? health.minerals.filter(k => k !== key) : [...health.minerals, key],
   })
@@ -80,11 +81,12 @@ export default function PlannerHealthSection({ health, onChange, countFor, remai
       <CriterionRow
         first
         on={!!health.gl}
-        title="À faible charge glycémique"
-        text={plural(count({ gl: health.gl || 'low' }))}
-        onToggle={() => set({ gl: health.gl ? null : 'low' })}
+        title="Charge glycémique maîtrisée"
+        text={plural(count({ gl: health.gl || DEFAULT_GL }))}
+        onToggle={() => set({ gl: health.gl ? null : DEFAULT_GL })}
       >
-        <Choices options={GL_CRITERIA} value={health.gl} onPick={gl => set({ gl })} countOf={gl => count({ gl })} />
+        <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 6 }}>Où veux-tu être en fin de journée ?</div>
+        <Choices options={glOptions} value={health.gl} onPick={gl => set({ gl })} countOf={gl => count({ gl })} />
       </CriterionRow>
 
       <CriterionRow

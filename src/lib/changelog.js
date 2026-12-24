@@ -8,6 +8,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-24',
+    title: 'Choisis ta charge glycémique de la journée',
+    description: "Dans le planificateur, tu choisis maintenant où tu veux être en fin de journée : moins de 30, 30 à 55, 55 à 80 ou 80 à 120. Le plan répartit cette charge entre tes repas et évite de descendre sous ta zone, pour te garder assez de glucides. « Faible » est devenu « Moins de 30 », et « Faible ou modérée » est devenu « 30 à 55 ».",
+  },
+  {
+    date: '2026-12-24',
     title: 'Des plans plus proches de tes calories',
     description: "Le planificateur te sert maintenant de plus grandes portions quand un repas est trop léger, et si un repas reste bloqué, il se rattrape sur les autres de la journée. Avec « À faible charge glycémique », c'est le repas entier qui reste faible, plat et dessert compris : si aucun dessert ne convient, il n'y en a pas à ce repas et tu en vois la raison.",
   },

@@ -675,6 +675,18 @@ recette, donc un plat à 7 et un dessert à 6 passaient ensemble.
   repas au-dessus de 10 (60 sur 105 avant). CG + FODMAP reste vers 1 400 : 3 plats
   seulement passent les deux.
 
+**Zone de charge glycémique sur la journée (2026-12-24)** : « faible » par repas
+(10 ou 19) donnait 19 ou 47 sur la journée, très en dessous du repère de 80, donc
+peu de glucides. `GL_CRITERIA` décrit maintenant des zones journalières (moins de
+30, 30 à 55, 55 à 80 par défaut, 80 à 120).
+
+- Plafond de chaque repas = haut de la zone ÷ nombre de repas du plan (3 au
+  minimum), `glMealMax`. Il vaut aussi pour chaque recette.
+- Bas de la zone : souple, `dayGlShortfall` pèse dans la note de la journée.
+- Clés `low` / `medium` gardées pour les réglages enregistrés (19 → 18 par repas).
+- Mesuré (plats et desserts, objectif 1 760 kcal et 211 g de glucides) : 30 à 55
+  → CG 47, 127 g de glucides ; 55 à 80 → CG 68, 166 g ; 80 à 120 → CG 92, 183 g.
+
 **« Ajouter des aliments favoris »** (`config.fillMicros`, nom gardé pour les
 réglages enregistrés ; `addFoods` dans le solveur) coupe tous les ajouts :
 calories, macros et vitamines. Avant, il ne coupait que les vitamines.

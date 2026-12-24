@@ -8,18 +8,29 @@
 // « faible » partout. Une donnée manquante n'est jamais prise pour « faible » :
 // une charge glycémique incomplète ou un niveau FODMAP inconnu écarte la recette.
 // ─────────────────────────────────────────────────────────────────────────────
-import { sumGl, glLevel, scaleGlRows, glSumLevel, GL_LOW_MAX, GL_MEDIUM_MAX } from './glycemic'
+import { sumGl, glLevel, scaleGlRows, glSumLevel, GL_DAY_LOW_MAX, GL_DAY_MEDIUM_MAX } from './glycemic'
 import { evaluateMeal, FODMAP_GROUPS } from './fodmap'
 import { MINERAL_FIELDS } from './nutrients'
 import { recipeReferenceWeight } from './recipeNutrition'
 
 export const NO_HEALTH = { gl: null, fodmap: null, minerals: [] }
 
-// `max` : plafond d'une portion, sur la valeur arrondie affichée.
+// Charge glycémique : une zone sur la JOURNÉE (repère : moins de 80 = faible,
+// voir GL_DAY_LOW_MAX), répartie à parts égales entre les repas. `min` : en
+// dessous, le plan manque de glucides pour rien ; le solveur l'évite sans se
+// l'interdire. 'low' et 'medium' sont les clés des réglages déjà enregistrés.
 export const GL_CRITERIA = [
-  { key: 'low', label: 'Faible', max: GL_LOW_MAX, levels: ['low'], hint: '10 ou moins par recette, et 10 ou moins pour le repas entier (plat + dessert).' },
-  { key: 'medium', label: 'Faible ou modérée', max: GL_MEDIUM_MAX, levels: ['low', 'medium'], hint: '19 ou moins par recette, et 19 ou moins pour le repas entier (plat + dessert).' },
+  { key: 'low', label: 'Moins de 30', min: 0, max: 30, name: 'Très basse', note: 'Très peu de glucides : tu risques d’avoir faim.' },
+  { key: 'medium', label: '30 à 55', min: 30, max: 55, name: 'Basse', note: 'Peu de glucides.' },
+  { key: 'day80', label: '55 à 80', min: 55, max: GL_DAY_LOW_MAX, name: 'Faible, avec plus de glucides', note: 'Une journée sous 80 compte encore comme faible.' },
+  { key: 'day120', label: '80 à 120', min: 80, max: GL_DAY_MEDIUM_MAX, name: 'Modérée', note: 'Écarte seulement les repas les plus chargés.' },
 ]
+export const DEFAULT_GL = 'day80'
+// Un plan de moins de 3 repas garde de la place pour ceux qu'il ne prévoit pas.
+const MIN_MEALS = 3
+export function glMealMax(criterion, mealCount = MIN_MEALS) {
+  return Math.round(criterion.max / Math.max(MIN_MEALS, mealCount))
+}
 
 // `max` : part du seuil de la famille la plus chargée (1 = le seuil).
 export const FODMAP_CRITERIA = [
@@ -115,14 +126,16 @@ const maxLoad = (loads) => Math.max(0, ...Object.values(loads))
 //   failed : 'gl' | 'fodmap' | clé de minéral, pour dire pourquoi elle est écartée ;
 //   minScale / maxScale : portions entre lesquelles elle les respecte encore
 //   (une double part double la charge glycémique et les FODMAP).
-export function checkHealth(profile, health, categorie) {
+// `mealCount` : nombre de repas du plan, pour la part de charge glycémique de chacun.
+export function checkHealth(profile, health, categorie, mealCount) {
   const failed = []
   let minScale = 0
   let maxScale = Infinity
   const gl = glCriterion(health)
   if (gl) {
-    if (!profile || !gl.levels.includes(profile.gl.level)) { failed.push('gl'); maxScale = 1 }
-    else if (profile.gl.upper > 0) maxScale = Math.min(maxScale, (gl.max + 0.49) / profile.gl.upper)
+    const max = glMealMax(gl, mealCount)
+    if (!profile || profile.gl.level === 'unknown' || Math.round(profile.gl.value) > max) { failed.push('gl'); maxScale = 1 }
+    else if (profile.gl.upper > 0) maxScale = Math.min(maxScale, (max + 0.49) / profile.gl.upper)
   }
   const fodmap = fodmapCriterion(health)
   if (fodmap) {
@@ -166,17 +179,18 @@ export function formatAmount(v) {
 // glycémique et chaque famille de FODMAP. Elles s'additionnent sur un repas.
 //   profileOf(id)     → healthProfile d'une portion de recette / repas type
 //   foodProfileOf(f)  → { per100, small } : profils de 100 g et de 1 g d'un favori
-export function createHealthGuard(health, { profileOf, foodProfileOf }) {
+export function createHealthGuard(health, { profileOf, foodProfileOf, mealCount }) {
   if (!hasHealthCriteria(health)) return null
   const gl = glCriterion(health)
   const fodmap = fodmapCriterion(health)
+  const glMax = gl ? glMealMax(gl, mealCount) : null
 
   // Appelé des milliers de fois par génération : charges en tableaux (même ordre
   // de critères partout), et une seule évaluation par favori et par recette.
   const keys = [...(gl ? ['gl'] : []), ...(fodmap ? FODMAP_GROUPS.map(g => g.key) : [])]
   const toLoads = (profile) => keys.map(k => {
     if (!profile) return 0
-    return k === 'gl' ? profile.gl.upper / gl.max : (profile.fodmap.loads[k] || 0) / fodmap.max
+    return k === 'gl' ? profile.gl.upper / glMax : (profile.fodmap.loads[k] || 0) / fodmap.max
   })
   const recipeCache = new Map()
   const recipeLoads = (id) => {
@@ -194,6 +208,9 @@ export function createHealthGuard(health, { profileOf, foodProfileOf }) {
     return foodCache.get(food)
   }
 
+  const glOf = (items) => items.reduce((s, it) => s + (it.kind === 'ajout'
+    ? (foodProfileOf(it.food)?.per100.gl.value || 0) * (it.qty_g || 0) / 100
+    : (profileOf(it.id)?.gl.value || 0) * (it.portions || 1)), 0)
   const checks = new Map()
   const mealLoads = (items) => {
     const out = keys.map(() => 0)
@@ -206,12 +223,12 @@ export function createHealthGuard(health, { profileOf, foodProfileOf }) {
     return out
   }
   // Charge glycémique : sur la valeur arrondie affichée, comme partout ailleurs.
-  const maxLoads = keys.map(k => (k === 'gl' ? (gl.max + 0.49) / gl.max : 1))
+  const maxLoads = keys.map(k => (k === 'gl' ? (glMax + 0.49) / glMax : 1))
 
   return {
     check: (id, categorie) => {
       const k = `${categorie}|${id}`
-      if (!checks.has(k)) checks.set(k, checkHealth(profileOf(id), health, categorie))
+      if (!checks.has(k)) checks.set(k, checkHealth(profileOf(id), health, categorie, mealCount))
       return checks.get(k)
     },
     mealLoads,
@@ -231,9 +248,10 @@ export function createHealthGuard(health, { profileOf, foodProfileOf }) {
       return cap
     },
     // Charge glycémique affichée d'un repas, ou null sans ce critère.
-    mealGl: (items) => (gl ? Math.round(items.reduce((s, it) => s + (it.kind === 'ajout'
-      ? (foodProfileOf(it.food)?.per100.gl.value || 0) * (it.qty_g || 0) / 100
-      : (profileOf(it.id)?.gl.value || 0) * (it.portions || 1)), 0)) : null),
+    mealGl: (items) => (gl ? Math.round(glOf(items)) : null),
+    // De combien la journée est sous la zone choisie (0 = dedans, 1 = rien).
+    // Seulement si le plan couvre la journée.
+    dayGlShortfall: (items) => (gl?.min && mealCount >= MIN_MEALS ? Math.max(0, 1 - glOf(items) / gl.min) : 0),
     // Le solveur respecte fitsMeal, mais une recette imposée ou une modification à
     // la main peut faire dépasser le repas. Critères concernés, en clair.
     // Contrairement au reste, on ne compte ici que ce qui est chiffré.
@@ -244,7 +262,7 @@ export function createHealthGuard(health, { profileOf, foodProfileOf }) {
         : [profileOf(it.id), it.portions || 1])).filter(([p]) => p)
       const total = (valueOf) => entries.reduce((s, [p, factor]) => s + valueOf(p) * factor, 0)
       const out = []
-      if (gl && Math.round(total(p => p.gl.value)) > gl.max) out.push('charge glycémique')
+      if (gl && Math.round(total(p => p.gl.value)) > glMax) out.push('charge glycémique')
       if (fodmap && FODMAP_GROUPS.some(g => total(p => p.fodmap.loads[g.key] || 0) > fodmap.max * 1.05)) out.push('FODMAP')
       return out
     },
@@ -281,7 +299,7 @@ export function describeItemHealth(profile, factor, health) {
 // Résumé court des critères actifs : « CG faible », « FODMAP faibles », « riche en fer ».
 export function describeCriteria(health) {
   const out = []
-  if (health?.gl) out.push(health.gl === 'low' ? 'CG faible' : 'CG faible ou modérée')
+  if (health?.gl) out.push(`CG ${glCriterion(health).label.toLowerCase()} par jour`)
   if (health?.fodmap) out.push(health.fodmap === 'moderate' ? 'FODMAP faibles ou modérés' : 'FODMAP faibles')
   for (const key of health?.minerals || []) out.push(`Riche en ${HEALTH_MINERALS.find(f => f.key === key).label.toLowerCase()}`)
   return out

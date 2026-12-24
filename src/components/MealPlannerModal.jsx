@@ -441,7 +441,7 @@ function ConfigView({ planner, savedPlans, onLoadPlan, onRenamePlan, onDeletePla
   const {
     config, baseMealConfig, excludedMeals, mealsOffInProfile, setConfig, setMealConfig, toggleMeal,
     setRecipeRule, clearRecipeRules, recettes, repasTypes,
-    possibleByCategory, pinnedByCategory, unplacedPinnedIds, countForHealth, healthProfiles, fodmapFailed,
+    possibleByCategory, pinnedByCategory, unplacedPinnedIds, countForHealth, healthProfiles, fodmapFailed, mealCount,
   } = planner
   const excluded = new Set(excludedMeals)
   const randomMode = config.randomMode === true
@@ -475,7 +475,7 @@ function ConfigView({ planner, savedPlans, onLoadPlan, onRenamePlan, onDeletePla
   const healthReasonOf = (entity) => {
     const categorie = (entity.categories || []).find(c => plannedCategories.has(c))
     const profile = healthProfiles.get(entity.id)
-    const [failed] = checkHealth(profile, health, categorie).failed
+    const [failed] = checkHealth(profile, health, categorie, mealCount).failed
     return failed ? describeFailure(profile, failed, categorie) : null
   }
 
@@ -575,6 +575,7 @@ function ConfigView({ planner, savedPlans, onLoadPlan, onRenamePlan, onDeletePla
           countFor={countForHealth}
           remaining={remaining}
           fodmapFailed={fodmapFailed}
+          mealCount={mealCount}
         />
       </ConfigSection>
 

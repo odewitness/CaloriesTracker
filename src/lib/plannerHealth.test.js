@@ -133,6 +133,19 @@ describe('plan avec critères', () => {
     expect(without.warnings.some(w => w.includes('Dessert'))).toBe(true)
   })
 
+  it('zone de la journée : plafond partagé entre les repas, sans descendre dessous', () => {
+    const recs = [recipe('pauvre', 'Plat', 600), recipe('moyen', 'Plat', 600), recipe('chargé', 'Plat', 600)]
+    const profs = { pauvre: profile({ gl: 3 }), moyen: profile({ gl: 22, glLevel: 'high' }), 'chargé': profile({ gl: 30, glLevel: 'high' }) }
+    const h = health({ gl: 'day80' })
+    expect(checkHealth(profs.moyen, h, 'Plat', 3).ok).toBe(true)
+    expect(checkHealth(profs['chargé'], h, 'Plat', 3).ok).toBe(false)
+    expect(checkHealth(profs.moyen, h, 'Plat', 4).ok).toBe(false)
+    const guard = createHealthGuard(h, { profileOf: id => profs[id], foodProfileOf: () => null, mealCount: 3 })
+    const day = (id) => [1, 2, 3].map(() => ({ kind: 'recette', id, portions: 1 }))
+    expect(guard.dayGlShortfall(day('moyen'))).toBe(0)
+    expect(guard.dayGlShortfall(day('pauvre'))).toBeGreaterThan(0.8)
+  })
+
   it('un dessert imposé reste, même si le repas dépasse', () => {
     const recs = [recipe('plat', 'Plat', 500), recipe('sucré', 'Dessert', 200)]
     const p = twoSlots(recs, { plat: profile({ gl: 7 }), 'sucré': profile({ gl: 6 }) }, {

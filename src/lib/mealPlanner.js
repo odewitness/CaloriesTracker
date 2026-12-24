@@ -137,6 +137,8 @@ const PORTION_SCALE_KCAL_CEILING = 1.10
 // Recherche locale : un repas privé d'un de ses éléments (aucun dessert ne passe
 // avec ce plat), ou servi avec une recette de plus que prévu.
 const SKIPPED_SLOT_PENALTY = 0.6
+// Journée sous la zone de charge glycémique choisie : trop peu de glucides.
+const GL_ZONE_WEIGHT = 2
 const OUTSIDE_POOL_PENALTY = 0.15
 
 // Critères santé : portions entre lesquelles la recette les respecte encore
@@ -1075,7 +1077,8 @@ export function buildMealPlan(p) {
       }
       dayList.push({
         dayIndex: d, meals: dayMeals, target: dayTarget, totals: dayTotals,
-        score: dayMeals.reduce((s, m) => s + m.score, 0) + repeatPenalty,
+        score: dayMeals.reduce((s, m) => s + m.score, 0) + repeatPenalty
+          + (healthGuard ? GL_ZONE_WEIGHT * healthGuard.dayGlShortfall(dayMeals.flatMap(m => m.items)) : 0),
       })
     }
     return dayList
