@@ -73,7 +73,8 @@ Sorties :
   traduisait par un vivier trop restreint — une recette trop calorique ou trop
   légère pour la cible d'un repas n'était quasi jamais retenue, même avec
   beaucoup de recettes en base. Le solveur peut désormais ajuster UNE brique
-  éligible par repas par **demi-portion, à la hausse ou à la baisse** (0,5× à
+  éligible par repas par **demi-portion, à la hausse ou à la baisse** (révisé le
+  2026-12-24 : quarts de part et plusieurs briques, voir plus bas) (0,5× à
   3×, voir `PORTION_SCALE_OPTIONS` dans `mealPlanner.js`) — reste concret à
   servir (« une demi-part », « une part et demie ») sans être un grammage libre
   continu. Le récap **« À préparer »** affiche donc, par recette, le **nombre
@@ -658,6 +659,21 @@ petit-déjeuner ou en collation).
 **Aperçu** : valeur de chaque élément sur les critères actifs, alerte quand un
 repas de plusieurs éléments dépasse le repère une fois additionné, et message si
 le plan reste 15 % sous les calories.
+
+**Repas entier et portions (2026-12-24)** : le critère était jugé recette par
+recette, donc un plat à 7 et un dessert à 6 passaient ensemble.
+
+- `healthGuard.fitsMeal` borne la somme du repas (CG et chaque famille FODMAP).
+  Le plat se place d'abord ; un dessert qui fait dépasser est remplacé, sinon
+  absent (`meal.skipped`, expliqué dans l'aperçu). Une recette imposée reste.
+- `mealDistance` = distance macro + un poids sur les calories manquantes sous
+  95 %. Avant, servir plus éloignait les protéines, donc le solveur s'arrêtait.
+- Portions : 0,5 puis 1 à 3 par quart, sur toutes les briques éligibles du repas.
+  `catchUpDay` sert plus aux autres repas (130 % max) si la journée reste légère.
+- Mesuré sur 418 recettes, 5 tirages de 7 jours, sans favoris : CG faible 1 331 →
+  1 686 kcal par jour (objectif 1 760), avec desserts 1 528 → 1 620 et plus aucun
+  repas au-dessus de 10 (60 sur 105 avant). CG + FODMAP reste vers 1 400 : 3 plats
+  seulement passent les deux.
 
 **« Ajouter des aliments favoris »** (`config.fillMicros`, nom gardé pour les
 réglages enregistrés ; `addFoods` dans le solveur) coupe tous les ajouts :

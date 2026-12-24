@@ -111,6 +111,55 @@ describe('plan avec critères', () => {
     }
   })
 
+  // Repas plat + dessert, sans favoris.
+  const recipe = (id, categorie, kcal) => ({ id, nom: id, categories: [categorie], portions: 1, poids_cru_g: 100, energie_kcal: kcal, proteines: 30, glucides: 10, lipides: 10, fibres: 2 })
+  const twoSlots = (recs, profs, extra = {}) => buildMealPlan({
+    days: 3, recettes: recs, favorites: [], addFoods: false, healthGuard: guardFor(health({ gl: 'low' }), profs),
+    mealConfig: { 'Déjeuner': [{ categorie: 'Dessert', nbDifferentes: 1 }, { categorie: 'Plat', nbDifferentes: 1 }] },
+    mealTargets: { 'Déjeuner': { kcal: 700, prot: 40, gluc: 80, lip: 25 } }, ...extra,
+  })
+
+  it('la charge glycémique du repas entier reste faible, dessert compris', () => {
+    const recs = [recipe('plat', 'Plat', 500), recipe('sucré', 'Dessert', 200), recipe('léger', 'Dessert', 90)]
+    const profs = { plat: profile({ gl: 7 }), 'sucré': profile({ gl: 6 }), 'léger': profile({ gl: 2 }) }
+    for (const seed of [1, 2, 3, 4]) {
+      for (const m of twoSlots(recs, profs, { options: { seed } }).days.flatMap(d => d.meals)) {
+        expect(m.items.map(i => i.id)).toEqual(['léger', 'plat'])
+      }
+    }
+    const without = twoSlots(recs.slice(0, 2), profs)
+    expect(without.days[0].meals[0].items.map(i => i.id)).toEqual(['plat'])
+    expect(without.days[0].meals[0].skipped).toEqual(['Dessert'])
+    expect(without.warnings.some(w => w.includes('Dessert'))).toBe(true)
+  })
+
+  it('un dessert imposé reste, même si le repas dépasse', () => {
+    const recs = [recipe('plat', 'Plat', 500), recipe('sucré', 'Dessert', 200)]
+    const p = twoSlots(recs, { plat: profile({ gl: 7 }), 'sucré': profile({ gl: 6 }) }, {
+      mealConfig: { 'Déjeuner': [{ categorie: 'Plat', nbDifferentes: 1 }, { categorie: 'Dessert', nbDifferentes: 1, pinnedIds: ['sucré'] }] },
+    })
+    expect(p.days[0].meals[0].items.map(i => i.id)).toEqual(['plat', 'sucré'])
+  })
+
+  it('sert davantage quand le repas est trop léger, dans la limite du critère', () => {
+    const portionsWith = (gl) => twoSlots([recipe('plat', 'Plat', 350)], { plat: profile({ gl }) }, {
+      mealConfig: { 'Déjeuner': [{ categorie: 'Plat', nbDifferentes: 1 }] },
+    }).days[0].meals[0].items[0].portions
+    expect(portionsWith(1)).toBe(2)
+    expect(portionsWith(8)).toBe(1.25)
+  })
+
+  it('un repas bloqué est rattrapé sur un autre repas du jour', () => {
+    const p = twoSlots([recipe('matin', 'Petit-déjeuner', 300), recipe('plat', 'Plat', 400)], { matin: profile({ gl: 10 }), plat: profile({ gl: 1 }) }, {
+      mealConfig: { 'Petit-déjeuner': [{ categorie: 'Petit-déjeuner', nbDifferentes: 1 }], 'Déjeuner': [{ categorie: 'Plat', nbDifferentes: 1 }] },
+      mealTargets: { 'Petit-déjeuner': { kcal: 500, prot: 30, gluc: 50, lip: 20 }, 'Déjeuner': { kcal: 700, prot: 40, gluc: 80, lip: 25 } },
+    })
+    const [matin, midi] = p.days[0].meals
+    expect(matin.items[0].portions).toBe(1)
+    expect(midi.totals.kcal).toBeGreaterThan(700)
+    expect(midi.totals.kcal).toBeLessThanOrEqual(700 * 1.3)
+  })
+
   it('sans critère, le même plan ajoute librement', () => {
     const { plan: p } = plan(NO_HEALTH, { options: { seed: 1 } })
     expect(p.days.flatMap(d => d.meals).flatMap(m => m.items).some(i => (i.portions || 1) > 1 || i.nom === 'Pain')).toBe(true)

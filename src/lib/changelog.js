@@ -7,6 +7,11 @@
 // push".
 export const CHANGELOG = [
   {
+    date: '2026-12-24',
+    title: 'Des plans plus proches de tes calories',
+    description: "Le planificateur te sert maintenant de plus grandes portions quand un repas est trop léger, et si un repas reste bloqué, il se rattrape sur les autres de la journée. Avec « À faible charge glycémique », c'est le repas entier qui reste faible, plat et dessert compris : si aucun dessert ne convient, il n'y en a pas à ce repas et tu en vois la raison.",
+  },
+  {
     date: '2026-12-23',
     title: 'Un plan avec seulement tes recettes',
     description: "Dans le planificateur, le réglage « Ajouter des aliments favoris » décide maintenant de tous les ajouts. Si tu le désactives, ton plan ne contient que tes recettes et repas types : avant, des aliments pouvaient quand même s'ajouter pour compléter les calories.",

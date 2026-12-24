@@ -55,6 +55,9 @@ const MAX_ADDONS_PER_MEAL_HEALTH = 3
 const MAX_ADDON_G = 200
 // Itérations de recherche locale (passes aléatoires, après le balayage glouton).
 const LOCAL_SEARCH_ROUNDS = 90
+// Sans aliments « en + » à recalculer, un essai coûte dix fois moins : on en fait
+// plus, utile quand les critères santé ne laissent que peu de bonnes combinaisons.
+const LOCAL_SEARCH_ROUNDS_RECIPES_ONLY = 400
 // Balayage glouton : nb max d'alternatives (les mieux notées) essayées par
 // position de pool avant les passes aléatoires.
 const SWEEP_MAX_ALTS = 6
@@ -80,6 +83,22 @@ function overshootPenalty(total, target, { kcalWeight = OVERSHOOT_KCAL_WEIGHT, m
   return p
 }
 
+// ── Repas trop légers ──────────────────────────────────────────────────────
+// La distance macro seule laissait des repas à 60 % de leurs calories : servir
+// davantage éloignait un peu plus les protéines de leur cible, donc le solveur ne
+// servait pas davantage. Sous 95 % des calories, le manque pèse donc en plus.
+const SHORTFALL_FLOOR = 0.95
+const SHORTFALL_WEIGHT = 4
+
+function mealDistance(total, target) {
+  const short = target.kcal > 0 ? Math.max(0, SHORTFALL_FLOOR - total.kcal / target.kcal) : 0
+  return macroDistance(total, target) + SHORTFALL_WEIGHT * short
+}
+
+// Rattrapage sur la journée : jusqu'où un repas peut dépasser sa propre cible
+// quand un autre reste trop léger.
+const DAY_CATCHUP_MEAL_CEILING = 1.3
+
 // ── Précision macros (réglage utilisateur) ─────────────────────────────────
 // « Stricte » colle fort aux cibles (quitte à écarter des recettes qui ne
 // rentrent pas bien) ; « Souple » tolère davantage d'écart pour élargir encore
@@ -99,14 +118,15 @@ function resolveStrictness(key) {
 }
 
 // ── Ajustement de portion (PALIER 2, étendu) ───────────────────────────────
-// Le solveur peut ajuster la portion d'UNE brique éligible par repas, à la
-// hausse OU à la baisse, par demi-portion (jamais un grammage libre continu —
-// « une demi-part », « une part et demie » restent concrets à servir). Sert à
+// Le solveur peut ajuster la portion des briques éligibles d'un repas, à la
+// hausse OU à la baisse : une demi-part, puis par quart de part au-dessus d'une
+// part (jamais un grammage libre continu). Le quart compte avec les critères
+// santé, où une part et demie dépasse souvent le plafond. Sert à
 // la fois à resserrer un repas sur ses cibles ET à élargir le vivier réellement
 // exploitable : une recette trop calorique ou trop légère pour tenir dans un
 // repas telle quelle peut désormais y matcher via une demi ou une double part,
 // au lieu d'être quasi jamais retenue.
-const PORTION_SCALE_OPTIONS = [0.5, 1.5, 2, 2.5, 3]
+const PORTION_SCALE_OPTIONS = [0.5, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.75, 3]
 // Catégories dont une brique peut être ajustée (pas un Accompagnement / Dessert
 // / Boisson : resservir la moitié ou le double de la garniture ou du dessert
 // n'a pas de sens).
@@ -114,6 +134,10 @@ const PORTION_SCALE_CATEGORIES = new Set(['Plat', 'Petit-déjeuner', 'Collation'
 // On n'ajuste pas à la hausse si le repas dépasse alors ce multiple de sa
 // cible kcal.
 const PORTION_SCALE_KCAL_CEILING = 1.10
+// Recherche locale : un repas privé d'un de ses éléments (aucun dessert ne passe
+// avec ce plat), ou servi avec une recette de plus que prévu.
+const SKIPPED_SLOT_PENALTY = 0.6
+const OUTSIDE_POOL_PENALTY = 0.15
 
 // Critères santé : portions entre lesquelles la recette les respecte encore
 // (voir checkHealth dans plannerHealth.js). null = pas de limite.
@@ -126,12 +150,12 @@ function scaleAllowed(limits, scale) {
 // Sert au choix des candidats (élargit ce qui peut « matcher ») ET à l'ajustement
 // par repas dans build().
 function bestPortionScale(unitMacros, target, { kcalCeiling = PORTION_SCALE_KCAL_CEILING, limits = null } = {}) {
-  let best = { scale: 1, macros: unitMacros, dist: macroDistance(unitMacros, target) }
+  let best = { scale: 1, macros: unitMacros, dist: mealDistance(unitMacros, target) }
   for (const scale of PORTION_SCALE_OPTIONS) {
     if (!scaleAllowed(limits, scale)) continue
     if (target.kcal > 0 && (unitMacros.kcal || 0) * scale > target.kcal * kcalCeiling) continue
     const macros = scaleMacros(unitMacros, scale)
-    const dist = macroDistance(macros, target)
+    const dist = mealDistance(macros, target)
     if (dist < best.dist - 1e-6) best = { scale, macros, dist }
   }
   return best
@@ -770,6 +794,7 @@ export function buildMealPlan(p) {
   }
 
   // 1. Vivier + pool de recettes tirées, par catégorie.
+  const fitsMeal = (items) => !healthGuard || healthGuard.fitsMeal(items)
   const viviers = {}      // categorie -> [candidate,...]
   const vivierScored = {} // categorie -> [{ c, dist }] trié (réutilisé par la recherche locale)
   const picks = {}        // categorie -> [candidate,...] (pool partagé par les slots de la catégorie)
@@ -853,6 +878,52 @@ export function buildMealPlan(p) {
     picks[key] = chosen
   }
 
+  const mealScore = (totals, target) =>
+    mealDistance(totals, target) + (totals.kcal > target.kcal * mealOvershootRatio ? 0.5 * strictness.overshootScale : 0)
+  const asItem = (cand) => ({ kind: cand.kind, id: cand.id, portions: 1 })
+  const slotsBySize = (slots) => [...slots].sort((a, b) =>
+    (SLOT_WEIGHT_BY_CATEGORY[b.categorie] ?? 0.5) - (SLOT_WEIGHT_BY_CATEGORY[a.categorie] ?? 0.5))
+  const canScale = (it) => (it.kind === 'recette' || it.kind === 'repas_type') && PORTION_SCALE_CATEGORIES.has(it.categorie)
+  // Portion permise pour items[idx] : la recette y respecte encore les critères
+  // santé, et le repas entier aussi. Baisser une portion ne peut pas faire dépasser.
+  const portionAllowed = (items, idx, scale) => {
+    if (!healthGuard) return true
+    const it = items[idx]
+    if (!scaleAllowed(healthGuard.check(it.id, it.categorie), scale)) return false
+    return scale <= it.portions || fitsMeal(items.map((x, i) => (i === idx ? { ...x, portions: scale } : x)))
+  }
+  const setPortion = (it, scale) => { it.portions = scale; it.macros = scaleMacros(it.unitMacros, scale) }
+
+  // La journée reste sous ses calories (un repas trop léger, bloqué par ses
+  // critères) : on sert davantage aux autres repas, d'un cran à la fois.
+  const catchUpDay = (dayMeals, d) => {
+    const goal = dayMeals.reduce((s, m) => s + m.target.kcal, 0)
+    for (let step = 0; step < 12; step++) {
+      const missing = goal - dayMeals.reduce((s, m) => s + m.totals.kcal, 0)
+      if (missing < goal * (1 - SHORTFALL_FLOOR)) return
+      let best = null
+      for (const m of dayMeals) {
+        if (locked[`${d}|${m.meal}`]) continue
+        m.items.forEach((it, idx) => {
+          if (!canScale(it)) return
+          const scale = PORTION_SCALE_OPTIONS.find(s => s > it.portions && s >= 1)
+          if (!scale) return
+          const totals = addMacros(m.totals, scaleMacros(it.unitMacros, scale - it.portions))
+          const added = totals.kcal - m.totals.kcal
+          if (added > missing * 1.2 || totals.kcal > m.target.kcal * DAY_CATCHUP_MEAL_CEILING) return
+          if (!portionAllowed(m.items, idx, scale)) return
+          const fill = totals.kcal / m.target.kcal
+          if (!best || fill < best.fill) best = { m, it, scale, totals, fill }
+        })
+      }
+      if (!best) return
+      const before = mealScore(best.m.totals, best.m.target)
+      setPortion(best.it, best.scale)
+      best.m.totals = best.totals
+      best.m.score += mealScore(best.totals, best.m.target) - before
+    }
+  }
+
   // 2. Affectation aux jours + aliments « en + » → structure du plan.
   const build = () => {
     const dayList = []
@@ -882,7 +953,15 @@ export function buildMealPlan(p) {
         const slots = mealConfig[meal] || []
         const target = mealTargetWithFibres(mealTargets, meal, goalFibres)
         const items = []
-        slots.forEach((slot) => {
+        const skipped = []
+        let outsidePool = 0
+        // Le plat se choisit avant le dessert, quel que soit l'ordre des réglages :
+        // c'est le dessert qui s'adapte à ce qu'il reste sous les critères.
+        for (const slot of healthGuard ? slotsBySize(slots) : slots) placeSlot(slot)
+        items.sort((a, b) => slots.indexOf(a.slot) - slots.indexOf(b.slot))
+        for (const it of items) delete it.slot
+
+        function placeSlot(slot) {
           const key = slotGroupKey(slot)
           const pool = picks[key]
           if (!pool || !pool.length) return
@@ -904,6 +983,17 @@ export function buildMealPlan(p) {
               || (viviers[key] || []).find(c => !usedRecipeIds.has(c.id))
             if (alt) cand = alt
           }
+          // Critères santé jugés sur le repas entier : si cet élément fait
+          // dépasser le repas (plat + dessert), on en prend un autre qui passe,
+          // d'abord parmi ceux déjà tirés, sinon il n'y en a pas à ce repas.
+          // Une recette imposée reste.
+          if (items.length && !pinnedByKey[key]?.has(cand.id) && !fitsMeal([...items, asItem(cand)])) {
+            const ok = (c) => !usedRecipeIds.has(c.id) && fitsMeal([...items, asItem(c)])
+            const inPool = pool.find(ok)
+            cand = inPool || vivierScored[key].find(x => ok(x.c))?.c
+            if (!cand) { skipped.push(key); return }
+            if (!inPool) outsidePool++
+          }
           usedRecipeIds.add(cand.id)
           items.push({
             kind: cand.kind, id: cand.id, nom: cand.nom,
@@ -911,41 +1001,33 @@ export function buildMealPlan(p) {
             portions: 1,
             portionG: cand.macros._portionG || null,
             macros: { ...cand.macros },
-            limits: cand.limits,
             unitMacros: { ...cand.macros }, // référence « 1 portion » (doublement / réglage manuel)
+            slot,
           })
-        })
-
-        // Ajustement de portion (PALIER 2, étendu) : si le repas reste loin de
-        // sa cible, on ajuste À LA HAUSSE OU À LA BAISSE (demi-portions, voir
-        // PORTION_SCALE_OPTIONS) la brique éligible qui l'en rapproche le
-        // plus — une seule par repas, sans faire déborder les calories.
-        if (allowDoublePortions && !randomMode && items.length) {
-          const base1 = items.reduce((acc, it) => addMacros(acc, it.macros), { ...EMPTY_MACROS })
-          const dist1 = macroDistance(base1, target)
-          let best = null // { idx, scale, dist }
-          items.forEach((it, idx) => {
-            if (it.kind !== 'recette' && it.kind !== 'repas_type') return
-            if (!PORTION_SCALE_CATEGORIES.has(it.categorie)) return
-            for (const scale of PORTION_SCALE_OPTIONS) {
-              if (!scaleAllowed(it.limits, scale)) continue
-              // base1 contient déjà la brique à 1× : on retire cette part de
-              // référence et on ajoute sa version à `scale` pour obtenir le
-              // total du repas SI cette brique passait à `scale` portions.
-              const trial = addMacros(base1, scaleMacros(it.unitMacros, scale - 1))
-              if (target.kcal > 0 && trial.kcal > target.kcal * strictness.kcalCeiling) continue
-              const d = macroDistance(trial, target)
-              if (d < dist1 - 1e-6 && (!best || d < best.dist)) best = { idx, scale, dist: d }
-            }
-          })
-          if (best) {
-            const it = items[best.idx]
-            it.portions = best.scale
-            it.macros = scaleMacros(it.unitMacros, best.scale)
-          }
         }
 
-        for (const it of items) delete it.limits // interne au solveur
+        // Ajustement de portion : on sert plus ou moins de la brique qui rapproche
+        // le plus le repas de sa cible, puis d'une autre si ça aide encore, sans
+        // faire déborder les calories ni les critères santé du repas entier.
+        if (allowDoublePortions && !randomMode) {
+          const adjusted = new Set()
+          while (adjusted.size < items.length) {
+            const base = sumItemMacros(items)
+            let best = { idx: -1, dist: mealDistance(base, target) }
+            items.forEach((it, idx) => {
+              if (adjusted.has(idx) || !canScale(it)) return
+              for (const scale of PORTION_SCALE_OPTIONS) {
+                const trial = addMacros(base, scaleMacros(it.unitMacros, scale - it.portions))
+                if (target.kcal > 0 && trial.kcal > target.kcal * strictness.kcalCeiling) continue
+                const dist = mealDistance(trial, target)
+                if (dist < best.dist - 1e-6 && portionAllowed(items, idx, scale)) best = { idx, scale, dist }
+              }
+            })
+            if (best.idx < 0) break
+            setPortion(items[best.idx], best.scale)
+            adjusted.add(best.idx)
+          }
+        }
 
         const recipeTotals = items.reduce((acc, it) => addMacros(acc, it.macros), { ...EMPTY_MACROS })
         const residual = {
@@ -961,9 +1043,11 @@ export function buildMealPlan(p) {
         const totals = allItems.reduce((acc, it) => addMacros(acc, it.macros), { ...EMPTY_MACROS })
         dayMeals.push({
           meal, target, items: allItems, totals,
-          score: macroDistance(totals, target) + (totals.kcal > target.kcal * mealOvershootRatio ? 0.5 * strictness.overshootScale : 0),
+          skipped,
+          score: mealScore(totals, target) + SKIPPED_SLOT_PENALTY * skipped.length + OUTSIDE_POOL_PENALTY * outsidePool,
         })
       }
+      if (allowDoublePortions && !randomMode) catchUpDay(dayMeals, d)
 
       // Passe vitamines / minéraux : on répartit 0..2 favoris sur les repas non
       // verrouillés du jour pour combler les manques micro, sans déborder les
@@ -1056,7 +1140,8 @@ export function buildMealPlan(p) {
   }
 
   // (b) passes aléatoires
-  for (let round = 0; round < LOCAL_SEARCH_ROUNDS && swappableKeys.length; round++) {
+  const searchRounds = addFoods ? LOCAL_SEARCH_ROUNDS : LOCAL_SEARCH_ROUNDS_RECIPES_ONLY
+  for (let round = 0; round < searchRounds && swappableKeys.length; round++) {
     const key = swappableKeys[Math.floor(rng() * swappableKeys.length)]
     const pool = picks[key]
     const alts = altsFor(key, pool)
@@ -1074,6 +1159,12 @@ export function buildMealPlan(p) {
     } else {
       pool[replaceIdx] = prev
     }
+  }
+
+  const skippedCount = {}
+  for (const m of dayList.flatMap(d => d.meals)) for (const cat of m.skipped || []) skippedCount[cat] = (skippedCount[cat] || 0) + 1
+  for (const [cat, n] of Object.entries(skippedCount)) {
+    warnings.push(`« ${cat} » absent de ${n} repas : avec le reste du repas, aucune recette ne tenait sous tes critères santé.`)
   }
 
   const weekTargets = dayList.reduce((acc, d) => addMacros(acc, d.target), { ...EMPTY_MACROS })

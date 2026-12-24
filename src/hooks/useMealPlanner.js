@@ -535,6 +535,7 @@ export function useMealPlanner({ defaultStartDate } = {}) {
     const usedToday = new Set(
       day.meals.flatMap(m => m.items.filter(x => x.kind !== 'ajout').map(x => x.id)),
     )
+    const others = day.meals[mi].items.filter((_, i) => i !== itemIndex)
     return buildVivier(it.categorie, {
       recettes, repasTypes, season: config.season, seasonMode: config.seasonMode,
       includeRepasTypes: config.includeRepasTypes !== false,
@@ -543,6 +544,8 @@ export function useMealPlanner({ defaultStartDate } = {}) {
       healthGuard,
     })
       .filter(c => c.id !== it.id && !usedToday.has(c.id))
+      // Avec le reste du repas, pas seulement prise seule.
+      .filter(c => !healthGuard || !others.length || healthGuard.fitsMeal([...others, { kind: c.kind, id: c.id, portions: 1 }]))
       .map(c => ({ id: c.id, nom: c.nom, kind: c.kind }))
       .sort((a, b) => a.nom.localeCompare(b.nom, 'fr'))
   }, [plan, recettes, repasTypes, config.season, config.seasonMode, config.includeRepasTypes, config.maxCookMinutes, config.bannedIds, healthGuard])

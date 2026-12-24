@@ -17,8 +17,8 @@ export const NO_HEALTH = { gl: null, fodmap: null, minerals: [] }
 
 // `max` : plafond d'une portion, sur la valeur arrondie affichée.
 export const GL_CRITERIA = [
-  { key: 'low', label: 'Faible', max: GL_LOW_MAX, levels: ['low'], hint: '10 ou moins par portion.' },
-  { key: 'medium', label: 'Faible ou modérée', max: GL_MEDIUM_MAX, levels: ['low', 'medium'], hint: '19 ou moins par portion.' },
+  { key: 'low', label: 'Faible', max: GL_LOW_MAX, levels: ['low'], hint: '10 ou moins par recette, et 10 ou moins pour le repas entier (plat + dessert).' },
+  { key: 'medium', label: 'Faible ou modérée', max: GL_MEDIUM_MAX, levels: ['low', 'medium'], hint: '19 ou moins par recette, et 19 ou moins pour le repas entier (plat + dessert).' },
 ]
 
 // `max` : part du seuil de la famille la plus chargée (1 = le seuil).
@@ -194,18 +194,29 @@ export function createHealthGuard(health, { profileOf, foodProfileOf }) {
     return foodCache.get(food)
   }
 
+  const checks = new Map()
+  const mealLoads = (items) => {
+    const out = keys.map(() => 0)
+    for (const it of items) {
+      const isAddon = it.kind === 'ajout'
+      const loads = isAddon ? foodInfo(it.food).loads : recipeLoads(it.id)
+      const factor = isAddon ? (it.qty_g || 0) / 100 : it.portions || 1
+      for (let i = 0; i < out.length; i++) out[i] += loads[i] * factor
+    }
+    return out
+  }
+  // Charge glycémique : sur la valeur arrondie affichée, comme partout ailleurs.
+  const maxLoads = keys.map(k => (k === 'gl' ? (gl.max + 0.49) / gl.max : 1))
+
   return {
-    check: (id, categorie) => checkHealth(profileOf(id), health, categorie),
-    mealLoads: (items) => {
-      const out = keys.map(() => 0)
-      for (const it of items) {
-        const isAddon = it.kind === 'ajout'
-        const loads = isAddon ? foodInfo(it.food).loads : recipeLoads(it.id)
-        const factor = isAddon ? (it.qty_g || 0) / 100 : it.portions || 1
-        for (let i = 0; i < out.length; i++) out[i] += loads[i] * factor
-      }
-      return out
+    check: (id, categorie) => {
+      const k = `${categorie}|${id}`
+      if (!checks.has(k)) checks.set(k, checkHealth(profileOf(id), health, categorie))
+      return checks.get(k)
     },
+    mealLoads,
+    // Le repas ENTIER (plat + dessert…) tient-il sous les plafonds ?
+    fitsMeal: (items) => mealLoads(items).every((load, i) => load <= maxLoads[i] + 1e-6),
     // Grammes de ce favori qu'on peut encore ajouter à un repas (`used` :
     // mealLoads du repas, null = repas vide). 0 = aucun.
     addonCapG: (food, used) => {
@@ -219,8 +230,12 @@ export function createHealthGuard(health, { profileOf, foodProfileOf }) {
       }
       return cap
     },
-    // Un repas de plusieurs éléments « faibles » peut dépasser le repère une
-    // fois tout additionné (plat + dessert). Critères concernés, en clair.
+    // Charge glycémique affichée d'un repas, ou null sans ce critère.
+    mealGl: (items) => (gl ? Math.round(items.reduce((s, it) => s + (it.kind === 'ajout'
+      ? (foodProfileOf(it.food)?.per100.gl.value || 0) * (it.qty_g || 0) / 100
+      : (profileOf(it.id)?.gl.value || 0) * (it.portions || 1)), 0)) : null),
+    // Le solveur respecte fitsMeal, mais une recette imposée ou une modification à
+    // la main peut faire dépasser le repas. Critères concernés, en clair.
     // Contrairement au reste, on ne compte ici que ce qui est chiffré.
     mealOverLimits: (items) => {
       if (items.length < 2) return []

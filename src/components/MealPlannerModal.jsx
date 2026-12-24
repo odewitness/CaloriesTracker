@@ -651,7 +651,7 @@ function ConfigView({ planner, savedPlans, onLoadPlan, onRenamePlan, onDeletePla
                   checked={config.allowDoublePortions !== false}
                   onChange={v => setConfig({ allowDoublePortions: v })}
                   label="Ajuster les portions"
-                  hint="Une demi-part ou une part et demie quand ça rapproche de tes objectifs."
+                  hint="De la demi-part à la triple part, pour rapprocher chaque repas de tes calories."
                 />
               </div>
             )}
@@ -769,6 +769,8 @@ function ConfigView({ planner, savedPlans, onLoadPlan, onRenamePlan, onDeletePla
   )
 }
 
+const portionText = (n) => (n || 1).toLocaleString('fr-FR')
+
 // Panneau d'édition d'une brique / d'un aliment « en + » dans l'aperçu.
 function ItemEditor({ item, candidates, onSwap, onRemove, onBan, onSetPortions }) {
   const isAddon = item.kind === 'ajout'
@@ -781,9 +783,9 @@ function ItemEditor({ item, candidates, onSwap, onRemove, onBan, onSetPortions }
             <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-hint)', textTransform: 'uppercase', letterSpacing: 0.3 }}>
               Portions
             </span>
-            <button className="btn-icon" style={{ width: 24, height: 24 }} onClick={() => onSetPortions(portions - 0.5)} disabled={portions <= 0.5} aria-label="Moins de portions">−</button>
-            <span style={{ fontSize: 12.5, fontWeight: 700, width: 24, textAlign: 'center' }}>{portions}</span>
-            <button className="btn-icon" style={{ width: 24, height: 24 }} onClick={() => onSetPortions(portions + 0.5)} disabled={portions >= MAX_MANUAL_PORTIONS} aria-label="Plus de portions">+</button>
+            <button className="btn-icon" style={{ width: 24, height: 24 }} onClick={() => onSetPortions(portions - 0.25)} disabled={portions <= 0.5} aria-label="Moins de portions">−</button>
+            <span style={{ fontSize: 12.5, fontWeight: 700, minWidth: 28, textAlign: 'center' }}>{portionText(portions)}</span>
+            <button className="btn-icon" style={{ width: 24, height: 24 }} onClick={() => onSetPortions(portions + 0.25)} disabled={portions >= MAX_MANUAL_PORTIONS} aria-label="Plus de portions">+</button>
           </div>
           <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-hint)', textTransform: 'uppercase', letterSpacing: 0.3, margin: '2px 0 4px' }}>
             Remplacer par
@@ -1080,6 +1082,9 @@ function PreviewView({
                   {m.meal}
                 </span>
                 <span style={{ fontSize: 11.5, fontWeight: 700, color: LEVEL_COLOR[deviationLevel(m.totals.kcal, m.target.kcal)] }}>
+                  {healthGuard && healthGuard.mealGl(m.items) != null && (
+                    <span style={{ color: 'var(--text-hint)', fontWeight: 600 }}>CG {healthGuard.mealGl(m.items)} · </span>
+                  )}
                   {r0(m.totals.kcal)} / {r0(m.target.kcal)} kcal
                 </span>
               </div>
@@ -1100,8 +1105,8 @@ function PreviewView({
                       {it.kind === 'ajout' ? '+ ' : ''}{it.nom}
                       {it.kind === 'ajout' && <span style={{ color: 'var(--text-hint)' }}> · {r0(it.qty_g)} g</span>}
                       {it.micro && <span style={{ color: 'var(--text-hint)' }}> · {String(it.micro).toLowerCase()}</span>}
-                      {it.kind === 'recette' && it.portionG && <span style={{ color: 'var(--text-hint)' }}> · {it.portions || 1} portion{(it.portions || 1) > 1 ? 's' : ''}</span>}
-                      {it.kind === 'repas_type' && <span style={{ color: 'var(--text-hint)' }}> · {it.portions || 1} part{(it.portions || 1) > 1 ? 's' : ''}</span>}
+                      {it.kind === 'recette' && it.portionG && <span style={{ color: 'var(--text-hint)' }}> · {portionText(it.portions)} portion{(it.portions || 1) > 1 ? 's' : ''}</span>}
+                      {it.kind === 'repas_type' && <span style={{ color: 'var(--text-hint)' }}> · {portionText(it.portions)} part{(it.portions || 1) > 1 ? 's' : ''}</span>}
                     </span>
                     <span style={{ color: 'var(--text-hint)', flexShrink: 0 }}>{r0(it.macros.kcal)} kcal</span>
                   </button>
@@ -1124,6 +1129,11 @@ function PreviewView({
                   )}
                 </div>
               )})}
+              {m.skipped?.length > 0 && (
+                <div style={{ fontSize: 11, color: 'var(--text-hint)', padding: '3px 4px', lineHeight: 1.4 }}>
+                  Sans {m.skipped.join(' ni ').toLowerCase()} : rien ne tenait sous tes critères avec le reste du repas.
+                </div>
+              )}
               {overLimits.length > 0 && (
                 <div style={{ display: 'flex', gap: 5, fontSize: 11, color: 'var(--amber)', fontWeight: 600, padding: '3px 4px', lineHeight: 1.4 }}>
                   <AlertTriangle size={12} style={{ flexShrink: 0, marginTop: 1 }} />
@@ -1153,7 +1163,7 @@ function PreviewView({
                 <div key={b.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, padding: '3px 0', gap: 8 }}>
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{b.nom}</span>
                   <span style={{ color: 'var(--text-muted)', flexShrink: 0 }}>
-                    {b.portionsNeeded} portion{b.portionsNeeded > 1 ? 's' : ''}
+                    {portionText(b.portionsNeeded)} portion{b.portionsNeeded > 1 ? 's' : ''}
                   </span>
                 </div>
               ))}
