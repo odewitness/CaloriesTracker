@@ -167,6 +167,36 @@ function bestPortionScale(unitMacros, target, { kcalCeiling = PORTION_SCALE_KCAL
 // multiple propre de son rendement (moins de restes / de facteurs bâtards).
 const LEFTOVER_PORTION_WEIGHT = 0.12
 
+// ── Variété d'un plan à l'autre ─────────────────────────────────────────────
+// La recherche locale finit toujours sur les quelques recettes qui collent le
+// mieux aux cibles : sur 250 plats possibles, une quinzaine revenaient sans
+// cesse. Chaque tirage ne cherche donc que dans une partie du vivier, prise au
+// hasard, sans les recettes des derniers plans générés (`recentIds`).
+const VARIETY_SHARE = 0.5
+// En dessous, on garde tout : trop peu de choix pour en écarter.
+const VARIETY_MIN_CANDIDATES = 12
+
+// Une recette et sa copie « (CG basse) » sont le même plat : pas les deux dans un
+// plan, ni l'une juste après l'autre.
+export function dishKey(nom) {
+  return (nom || '').replace(/\s*\(CG basse\)\s*$/i, '').trim().toLowerCase()
+}
+
+// Candidats d'un tirage. `recentDishes` : plats récents, du plus récent au plus
+// ancien. Les plus anciens reviennent d'abord s'il ne reste pas assez de choix.
+export function varietyPool(vivier, { recentDishes = [], wanted = 1, rng }) {
+  const min = Math.max(VARIETY_MIN_CANDIDATES, wanted * 4)
+  if (vivier.length <= min) return vivier
+  const rank = new Map(recentDishes.map((k, i) => [k, i]))
+  const fresh = vivier.filter(c => !rank.has(dishKey(c.nom)))
+  const recent = vivier.filter(c => rank.has(dishKey(c.nom)))
+    .sort((a, b) => rank.get(dishKey(b.nom)) - rank.get(dishKey(a.nom)))
+  const size = Math.max(min, Math.ceil(fresh.length * VARIETY_SHARE))
+  if (fresh.length < size) return [...fresh, ...recent.slice(0, size - fresh.length)]
+  const shuffled = fresh.map(c => [rng(), c]).sort((a, b) => a[0] - b[0])
+  return shuffled.slice(0, size).map(x => x[1])
+}
+
 // ── RNG déterministe (mulberry32) ───────────────────────────────────────────
 // Un même `seed` reproduit le même plan → le bouton « régénérer » change juste
 // de seed, et « verrouiller + régénérer » garde les parties verrouillées avec
@@ -739,6 +769,8 @@ function leftoverPortionPenalty(dayList, recettesById, templatesById) {
  * @param {Array<string>} [p.bannedIds]  recettes / repas types interdits : exclus de tous les viviers, même imposées.
  * @param {object|null} [p.healthGuard]  critères santé (createHealthGuard, plannerHealth.js) : filtrent les viviers,
  *                                   bornent les portions et les aliments « en + ». Une recette imposée passe quand même.
+ * @param {Array<string>} [p.recentIds]  recettes des derniers plans générés, de la plus récente à la plus
+ *                                   ancienne : écartées tant qu'il reste assez d'autres choix (varietyPool).
  * @param {object} [p.options]       { seasonMode:'bonus'|'filter', seed:number, strictness:'strict'|'normal'|'loose', randomMode:boolean }
  *                                   randomMode : tirage au hasard parmi les recettes qui passent les filtres
  *                                   (catégorie, saison, temps, interdites) — aucune optimisation sur les macros :
@@ -754,7 +786,7 @@ export function buildMealPlan(p) {
     days, people = 1, season = null, mealConfig, recettes = [], repasTypes = [],
     favorites = [], mealTargets = {}, goalFibres = 0, includeRepasTypes = true,
     maxCookMinutes = null, addFoods = true, fillMicros = true, allowDoublePortions = true,
-    settings = {}, options = {}, locked = {}, bannedIds = [], healthGuard = null,
+    settings = {}, options = {}, locked = {}, bannedIds = [], healthGuard = null, recentIds = [],
   } = p
   const seasonMode = options.seasonMode === 'filter' ? 'filter' : 'bonus'
   const vivierCtx = { recettes, repasTypes, season, seasonMode, includeRepasTypes, maxCookMinutes, bannedIds, healthGuard }
@@ -780,6 +812,7 @@ export function buildMealPlan(p) {
   const addonFoodsFor = (meal) => (meal === 'Petit-déjeuner' || meal === 'Collation' ? lightFoods : foods)
   const recettesById = Object.fromEntries((recettes || []).map(r => [r.id, r]))
   const templatesById = Object.fromEntries((repasTypes || []).map(t => [t.id, t]))
+  const recentDishes = [...new Set(recentIds.map(id => dishKey((recettesById[id] || templatesById[id])?.nom)).filter(Boolean))]
 
   const meals = Object.keys(mealConfig || {})
 
@@ -795,10 +828,18 @@ export function buildMealPlan(p) {
     })
   }
 
+  // Écarte les autres versions des plats déjà pris, sauf s'il ne reste qu'elles.
+  const withoutSameDish = (cands, taken) => {
+    const dishes = new Set(taken.map(c => dishKey(c.nom)))
+    const others = cands.filter(c => !dishes.has(dishKey(c.nom)))
+    return others.length ? others : cands
+  }
+
   // 1. Vivier + pool de recettes tirées, par catégorie.
   const fitsMeal = (items) => !healthGuard || healthGuard.fitsMeal(items)
   const viviers = {}      // categorie -> [candidate,...]
-  const vivierScored = {} // categorie -> [{ c, dist }] trié (réutilisé par la recherche locale)
+  const vivierScored = {} // categorie -> [{ c, dist }] trié, tout le vivier (dernier recours)
+  const drawScored = {}   // categorie -> pareil, réduit aux candidats de ce tirage (varietyPool)
   const picks = {}        // categorie -> [candidate,...] (pool partagé par les slots de la catégorie)
   const pinnedByKey = {}  // categorie -> Set d'ids épinglés (jamais remplacés en recherche locale)
   for (const [key, entries] of Object.entries(groupSlots)) {
@@ -838,7 +879,7 @@ export function buildMealPlan(p) {
     // dépasse déjà la cible (le solveur ne peut pas les ajuster).
     const scaleEligible = PORTION_SCALE_CATEGORIES.has(key)
     // Mode aléatoire : pas de note macro, tous les candidats pèsent pareil.
-    const scored = (randomMode ? viv.map(c => ({ c, dist: 0 })) : viv
+    const allScored = (randomMode ? viv.map(c => ({ c, dist: 0 })) : viv
       .map(c => {
         const fit = scaleEligible ? scaleFit(c.macros, avgTarget, c.limits) : null
         const dist = fit ? fit.dist : macroDistance(c.macros, avgTarget)
@@ -848,10 +889,13 @@ export function buildMealPlan(p) {
         return { c, dist: dist - seasonBonus(c.entity, season) + overshoot }
       })
       .sort((a, b) => a.dist - b.dist))
-    vivierScored[key] = scored
+    vivierScored[key] = allScored
     // Il faut au moins autant de recettes différentes que d'imposées.
     const nWanted = Math.max(...entries.map(e => e.slot.nbDifferentes || 1))
     const n = Math.max(1, nWanted, chosen.length)
+    const drawIds = randomMode ? null : new Set(varietyPool(viv, { recentDishes, wanted: n, rng }).map(c => c.id))
+    const scored = drawIds ? allScored.filter(x => drawIds.has(x.c.id)) : allScored
+    drawScored[key] = scored
     // Peu de choix dans cette catégorie → le plan a peu de marge pour ajuster.
     if (healthGuard && viv.length < n) {
       warnings.push(`Seulement ${viv.length} recette${viv.length > 1 ? 's' : ''} « ${key} » avec tes critères : tu les verras plusieurs fois.`)
@@ -866,7 +910,7 @@ export function buildMealPlan(p) {
     const cpool = scored.slice(0, poolSize).map(x => x.c).filter(c => !chosen.some(x => x.id === c.id))
     while (chosen.length < n && cpool.length) {
       const cand = pickWeighted(
-        cpool.filter(c => !chosen.some(x => x.id === c.id)),
+        withoutSameDish(cpool.filter(c => !chosen.some(x => x.id === c.id)), chosen),
         // Mode aléatoire : tirage uniforme, sauf les recettes de la saison
         // choisie qui pèsent double (saison « en priorité »).
         randomMode
@@ -992,7 +1036,7 @@ export function buildMealPlan(p) {
           if (items.length && !pinnedByKey[key]?.has(cand.id) && !fitsMeal([...items, asItem(cand)])) {
             const ok = (c) => !usedRecipeIds.has(c.id) && fitsMeal([...items, asItem(c)])
             const inPool = pool.find(ok)
-            cand = inPool || vivierScored[key].find(x => ok(x.c))?.c
+            cand = inPool || (drawScored[key].find(x => ok(x.c)) || vivierScored[key].find(x => ok(x.c)))?.c
             if (!cand) { skipped.push(key); return }
             if (!inPool) outsidePool++
           }
@@ -1111,9 +1155,11 @@ export function buildMealPlan(p) {
     const free = picks[k].filter(c => !pinnedByKey[k]?.has(c.id)).length
     return free > 0 && (viviers[k] || []).length > picks[k].length
   })
-  const altsFor = (key, pool) => (vivierScored[key] || [])
-    .map(x => x.c)
-    .filter(c => !pool.some(p => p.id === c.id))
+  // `idx` : position à remplacer, dont l'autre version reste permise.
+  const altsFor = (key, pool, idx) => withoutSameDish(
+    (drawScored[key] || []).map(x => x.c).filter(c => !pool.some(p => p.id === c.id)),
+    pool.filter((_, i) => i !== idx),
+  )
   const freeIdxFor = (key, pool) => pool
     .map((_, i) => i)
     .filter(i => !pinnedByKey[key]?.has(pool[i].id))
@@ -1125,7 +1171,7 @@ export function buildMealPlan(p) {
       let bestAlt = null
       let bestAltScore = bestScore
       let tried = 0
-      for (const alt of altsFor(key, pool)) {
+      for (const alt of altsFor(key, pool, idx)) {
         if (tried >= SWEEP_MAX_ALTS) break
         tried++
         const prev = pool[idx]
@@ -1147,11 +1193,12 @@ export function buildMealPlan(p) {
   for (let round = 0; round < searchRounds && swappableKeys.length; round++) {
     const key = swappableKeys[Math.floor(rng() * swappableKeys.length)]
     const pool = picks[key]
-    const alts = altsFor(key, pool)
     const freeIdx = freeIdxFor(key, pool)
-    if (!alts.length || !freeIdx.length) continue
-    const alt = alts[Math.floor(rng() * alts.length)]
+    if (!freeIdx.length) continue
     const replaceIdx = freeIdx[Math.floor(rng() * freeIdx.length)]
+    const alts = altsFor(key, pool, replaceIdx)
+    if (!alts.length) continue
+    const alt = alts[Math.floor(rng() * alts.length)]
     const prev = pool[replaceIdx]
     pool[replaceIdx] = alt
     const trial = build()

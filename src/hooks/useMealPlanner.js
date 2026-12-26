@@ -56,6 +56,30 @@ function saveStoredConfig(config) {
   }
 }
 
+// Recettes des derniers plans générés (une liste d'ids par génération, la plus
+// récente d'abord) : le solveur les écarte pour ne pas reproposer les mêmes
+// plats, voir varietyPool dans mealPlanner.js.
+const RECENT_STORAGE_KEY = 'meal-planner:recent-recipes'
+const MAX_RECENT_PLANS = 12
+
+function loadRecentPlans() {
+  try {
+    const v = JSON.parse(localStorage.getItem(RECENT_STORAGE_KEY))
+    return Array.isArray(v) ? v.filter(Array.isArray) : []
+  } catch {
+    return []
+  }
+}
+
+function rememberPlan(plan) {
+  const ids = [...new Set(plan.days.flatMap(d => d.meals.flatMap(m => m.items.filter(it => it.kind !== 'ajout').map(it => it.id))))]
+  try {
+    localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify([ids, ...loadRecentPlans()].slice(0, MAX_RECENT_PLANS)))
+  } catch {
+    // localStorage indisponible : on perd juste la mémoire des plats récents.
+  }
+}
+
 // Recettes imposées : avant, une liste par brique (slot.pinnedIds). Désormais
 // une liste unique `config.pinnedIds`, symétrique de `config.bannedIds`, et
 // répartie automatiquement dans les briques au moment de générer (voir
@@ -423,7 +447,7 @@ export function useMealPlanner({ defaultStartDate } = {}) {
   const BEST_OF = 4
   const MAX_HISTORY = 10
 
-  const buildOne = useCallback((seed) => {
+  const buildOne = useCallback((seed, recentIds) => {
     // Repas figés depuis le plan courant, pour les clés verrouillées.
     const locked = {}
     if (plan) {
@@ -449,6 +473,7 @@ export function useMealPlanner({ defaultStartDate } = {}) {
       allowDoublePortions: config.allowDoublePortions !== false,
       bannedIds: config.bannedIds || [],
       healthGuard,
+      recentIds,
       settings,
       options: { seasonMode: config.seasonMode, seed, strictness: config.macroStrictness, randomMode: config.randomMode === true },
       locked,
@@ -459,15 +484,17 @@ export function useMealPlanner({ defaultStartDate } = {}) {
     setGenerating(true)
     try {
       let best = null
+      const recentIds = loadRecentPlans().flat()
       // Mode aléatoire : un seul tirage — garder « le meilleur de N » selon le
       // score macro rétablirait justement la contrainte qu'on veut lever.
       const tries = config.randomMode ? 1 : BEST_OF
       for (let i = 0; i < tries; i++) {
-        const r = buildOne((baseSeed + i * 0x9e3779b9) >>> 0)
+        const r = buildOne((baseSeed + i * 0x9e3779b9) >>> 0, recentIds)
         if (!best || r.weekScore < best.weekScore) best = r
       }
       if (plan) setHistory(h => [...h.slice(-(MAX_HISTORY - 1)), { plan, lockedKeys }])
       setPlan(best)
+      rememberPlan(best)
       return best
     } finally {
       setGenerating(false)

@@ -7,6 +7,11 @@
 // push".
 export const CHANGELOG = [
   {
+    date: '2026-12-26',
+    title: 'Des plans qui changent vraiment',
+    description: "Le planificateur ne te ressort plus toujours les mêmes plats : il évite les recettes de tes 12 derniers plans générés tant qu'il a assez d'autres choix, et pioche beaucoup plus large dans tes recettes. Il ne met pas non plus dans un même plan une recette et sa version « (CG basse) ». Tes recettes imposées passent toujours.",
+  },
+  {
     date: '2026-12-24',
     title: 'Choisis ta charge glycémique de la journée',
     description: "Dans le planificateur, tu choisis maintenant où tu veux être en fin de journée : moins de 30, 30 à 55, 55 à 80 ou 80 à 120. Le plan répartit cette charge entre tes repas et évite de descendre sous ta zone, pour te garder assez de glucides. « Faible » est devenu « Moins de 30 », et « Faible ou modérée » est devenu « 30 à 55 ».",

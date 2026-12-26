@@ -210,6 +210,10 @@ C1 de `docs/analyse-et-roadmap.md`).
    plus seulement la première du vivier — corrige une limite de la V1) pour
    sortir des optima locaux. `vivierScored` (candidats triés) mémorisé en
    phase 1 et réutilisé.
+   **Variété** (2026-12-26, `varietyPool`) : chaque tirage ne cherche que dans
+   une moitié du vivier prise au hasard, sans les recettes des 12 derniers plans
+   générés (localStorage `meal-planner:recent-recipes`) tant qu'il reste assez de
+   choix. Une recette et sa copie « (CG basse) » comptent pour le même plat.
 7. **Meilleur de N** (`useMealPlanner`, `BEST_OF = 4`) : chaque « Générer » /
    « Régénérer » tire N plans (seeds décalés de `0x9e3779b9`) et garde le
    `weekScore` le plus bas — évite de devoir régénérer à la main.
