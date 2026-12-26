@@ -2,6 +2,8 @@ import React from 'react'
 import { EyeOff, ChevronRight } from 'lucide-react'
 import { dayStatus, STATUS_COLOR } from '../../lib/history'
 import { formatGl } from '../../lib/glycemic'
+import { InflammationPill } from '../InflammationPanel'
+import { formatNote, INFLAMMATION_LEVEL_SHORT } from '../../lib/inflammation'
 
 // Carte d'un jour dans le détail des onglets Semaine / Mois. `id` permet au
 // graphique de tendance de scroller jusqu'ici ; `highlight` déclenche un halo
@@ -9,7 +11,8 @@ import { formatGl } from '../../lib/glycemic'
 // carte devient cliquable et ouvre cette journée dans la page du jour.
 // `glycemic` : optionnel, evaluateDayGl(...).day quand l'affichage de la charge
 // glycémique est activé (ajoute « CG X » sous les macros).
-export default function DayCard({ dateStr, entries, goalKcal, excluded, highlight, onOpenDay, glycemic = null }) {
+// `inflammation` : idem, evaluateDayInflammation(...).day (pastille sous les macros).
+export default function DayCard({ dateStr, entries, goalKcal, excluded, highlight, onOpenDay, glycemic = null, inflammation = null }) {
   const kcal = entries.reduce((s, e) => s + (e.energie_kcal || 0), 0)
   const prot = entries.reduce((s, e) => s + (e.proteines || 0), 0)
   const gluc = entries.reduce((s, e) => s + (e.glucides || 0), 0)
@@ -58,6 +61,11 @@ export default function DayCard({ dateStr, entries, goalKcal, excluded, highligh
               <span style={{ color: 'var(--text-hint)' }}>&nbsp;· CG {glycemic.lowerBound ? '≥ ' : ''}{formatGl(glycemic.gl)}</span>
             )}
           </div>
+          {inflammation?.avg != null && (
+            <div style={{ marginTop: 5 }}>
+              <InflammationPill small level={inflammation.level} text={`${INFLAMMATION_LEVEL_SHORT[inflammation.level]} · ${formatNote(inflammation.avg)}`} />
+            </div>
+          )}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <div style={{ textAlign: 'right' }}>

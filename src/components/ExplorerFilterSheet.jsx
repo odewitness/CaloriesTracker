@@ -1,4 +1,5 @@
 import React from 'react'
+import { INFLAMMATION_LEVELS, INFLAMMATION_LEVEL_LABEL } from '../lib/inflammation'
 import { useBackButton } from '../hooks/useBackButton'
 import { CLAIM_GROUPS, DEFAULT_FILTERS, chipLabel, COOKING_OPTIONS } from '../lib/ciqualExplorer'
 import ExplorerSheetSection from './ExplorerSheetSection'
@@ -38,7 +39,7 @@ function ChipGrid({ children }) {
   return <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>{children}</div>
 }
 
-export default function ExplorerFilterSheet({ filters, categories, fodmapEnabled = false, glycemicEnabled = false, onChange, onClose }) {
+export default function ExplorerFilterSheet({ filters, categories, fodmapEnabled = false, glycemicEnabled = false, inflammationEnabled = false, onChange, onClose }) {
   useBackButton(onClose)
 
   const toggleIn = (list, value) =>
@@ -50,6 +51,7 @@ export default function ExplorerFilterSheet({ filters, categories, fodmapEnabled
     filters.claims.length + filters.categories.length + filters.cooking.length +
     (fodmapEnabled ? filters.fodmap.length : 0) +
     (glycemicEnabled && filters.lowGl ? 1 : 0) +
+    (inflammationEnabled ? filters.inflammation.length : 0) +
     (filters.favoritesOnly ? 1 : 0) + (filters.showSeasonings ? 1 : 0) +
     (filters.fitsRemainingKcal ? 1 : 0)
 
@@ -121,6 +123,28 @@ export default function ExplorerFilterSheet({ filters, categories, fodmapEnabled
               Calculée sur la portion affichée (100 g quand l'aliment n'en a pas).
               Les aliments dont la charge n'est pas connue sont écartés.
             </div>
+          </ExplorerSheetSection>
+        )}
+
+        {/* ── Inflammation ── étiquette du groupe de l'aliment, sans rapport
+            avec la quantité (Profil > Score anti-inflammatoire). */}
+        {inflammationEnabled && (
+          <ExplorerSheetSection
+            title="Inflammation"
+            count={filters.inflammation.length}
+            collapsible
+            defaultOpen={filters.inflammation.length > 0}
+          >
+            <ChipGrid>
+              {INFLAMMATION_LEVELS.map(k => (
+                <Chip
+                  key={k}
+                  label={INFLAMMATION_LEVEL_LABEL[k]}
+                  active={filters.inflammation.includes(k)}
+                  onClick={() => set({ inflammation: toggleIn(filters.inflammation, k) })}
+                />
+              ))}
+            </ChipGrid>
           </ExplorerSheetSection>
         )}
 

@@ -8,6 +8,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-26',
+    title: 'Un score anti-inflammatoire dans toute l’app',
+    description: "Active-le dans Profil > Score anti-inflammatoire. Chaque aliment reçoit une étiquette, d'anti-inflammatoire à pro-inflammatoire, et tes recettes, repas et journées une note sur 10. Tu as aussi un score sur 100 pour tes 7 derniers jours, avec deux idées pour le faire monter, et son évolution dans l'Historique. Tu peux trier et filtrer tes recettes, filtrer l'explorateur, et demander au planificateur des recettes anti-inflammatoires. C'est un repère, pas un conseil médical.",
+  },
+  {
+    date: '2026-12-26',
     title: 'Des plans qui changent vraiment',
     description: "Le planificateur ne te ressort plus toujours les mêmes plats : il évite les recettes de tes 12 derniers plans générés tant qu'il a assez d'autres choix, et pioche beaucoup plus large dans tes recettes. Il ne met pas non plus dans un même plan une recette et sa version « (CG basse) ». Tes recettes imposées passent toujours.",
   },

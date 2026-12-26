@@ -21,7 +21,10 @@ import {
 import { getSeasonIcon } from '../lib/seasons'
 import MacroPillsRow from './MacroPillsRow'
 import { GlPill } from './GlycemicPanel'
+import { InflammationPill } from './InflammationPanel'
 import { useGlycemicContext } from '../hooks/useGlycemic'
+import { useInflammationContext } from '../hooks/useInflammation'
+import { recipeInflammation, formatNote, INFLAMMATION_LEVEL_SHORT } from '../lib/inflammation'
 import { useSettings } from '../hooks/useSettings'
 import { sumGl, scaleGlRows, glSumText, glSumLevel } from '../lib/glycemic'
 import Loader from './Loader'
@@ -38,7 +41,7 @@ import EmptyState from './EmptyState'
 
 // Carte repas type — même habillage que les cartes Aliments/Recettes (rayon
 // 16, pastilles de macros, badge nutritionnel), menu "..." pour les actions.
-function MealTemplateCard({ repas, glycemicCtx = null, onDelete, onEdit, onAddToJournal, onPlan }) {
+function MealTemplateCard({ repas, glycemicCtx = null, inflammationCtx = null, onDelete, onEdit, onAddToJournal, onPlan }) {
   const [expanded, setExpanded] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const items = repas.items || []
@@ -55,6 +58,10 @@ function MealTemplateCard({ repas, glycemicCtx = null, onDelete, onEdit, onAddTo
     [glycemicCtx, repas.items, portions],
   )
   const glText = glSumText(glSum)
+  const inflammation = useMemo(
+    () => (inflammationCtx ? recipeInflammation(repas.items, inflammationCtx) : null),
+    [inflammationCtx, repas.items],
+  )
 
   const badge = hasItems ? getNutriBadge({ energie_kcal: totalKcal, proteines: totalProt, glucides: totalGluc, lipides: totalLip, fibres: totalFibres }) : null
 
@@ -127,6 +134,9 @@ function MealTemplateCard({ repas, glycemicCtx = null, onDelete, onEdit, onAddTo
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: badge.bg, color: badge.color, borderRadius: 20, padding: '2px 9px 2px 7px', fontSize: 10.5, fontWeight: 700 }}>
               {badge.emoji} {badge.label}
             </span>
+          )}
+          {inflammation && inflammation.level !== 'unknown' && (
+            <InflammationPill small level={inflammation.level} text={`${INFLAMMATION_LEVEL_SHORT[inflammation.level]} · ${formatNote(inflammation.avg)}`} />
           )}
           {glText && <GlPill small level={glSumLevel(glSum)} text={`${glText} /portion`} />}
         </div>
@@ -210,6 +220,10 @@ const MealTemplatesSection = forwardRef(function MealTemplatesSection({ active }
   const allItems = useMemo(() => repasList.flatMap(r => r.items || []), [repasList])
   const { ctx, loading: loadingGlycemic } = useGlycemicContext(allItems, glycemicOn && active)
   const glycemicCtx = glycemicOn && !loadingGlycemic ? ctx : null
+  // Note anti-inflammatoire (si activée dans le Profil).
+  const inflammationOn = !!settings.inflammation?.enabled
+  const { ctx: inflamCtx, loading: loadingInflammation } = useInflammationContext(allItems, inflammationOn && active)
+  const inflammationCtx = inflammationOn && !loadingInflammation ? inflamCtx : null
 
   // Normalise pour une recherche insensible à la casse et aux accents
   const normalize = (s) => (s || '').toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '')
@@ -373,6 +387,7 @@ const MealTemplatesSection = forwardRef(function MealTemplatesSection({ active }
                     key={r.id}
                     repas={r}
                     glycemicCtx={glycemicCtx}
+                    inflammationCtx={inflammationCtx}
                     onDelete={handleDelete}
                     onEdit={setEditTarget}
                     onAddToJournal={handleAddToJournal}

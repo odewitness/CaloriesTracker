@@ -17,6 +17,7 @@ import { fmt } from '../lib/dates'
 import Loader from './Loader'
 import EmptyState from './EmptyState'
 import GlycemicLine from './GlycemicLine'
+import InflammationLine from './InflammationLine'
 
 const RECURRENCE_CAP = 90
 
@@ -256,6 +257,7 @@ function ScheduleStep({ source, defaultDate, defaultMeal, forcedMeal, onBack, on
             <span style={{ fontSize: 14, fontWeight: 700 }}>{Math.round(totalKcal)} kcal</span>
           </div>
           <GlycemicLine rows={source.items} neutral style={{ marginTop: 8 }} />
+          <InflammationLine rows={source.items} style={{ marginTop: 8 }} />
         </div>
 
         <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '.5px', marginBottom: 8 }}>

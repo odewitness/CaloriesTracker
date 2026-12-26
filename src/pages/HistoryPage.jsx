@@ -16,6 +16,9 @@ import { usePeriodFodmap } from '../hooks/useFodmapProfile'
 import { useGlycemicContext } from '../hooks/useGlycemic'
 import { evaluateDayGl } from '../lib/glycemic'
 import GlycemicHistorySection, { summarizePeriodGl } from '../components/history/GlycemicHistorySection'
+import InflammationHistorySection, { summarizePeriodInflammation } from '../components/history/InflammationHistorySection'
+import { useInflammationContext } from '../hooks/useInflammation'
+import { evaluateDayInflammation } from '../lib/inflammation'
 import { STOOL_TRACKER_USER_ID } from '../lib/featureFlags'
 import { dayActivityKcal } from '../lib/sport'
 import { phaseForDate } from '../lib/cycle'
@@ -523,6 +526,19 @@ export default function HistoryPage() {
     ? statDateKeys.filter(d => glByDate[d] && glByDate[d].gl > glObjectif).length
     : 0
 
+  // Score anti-inflammatoire par jour, mêmes onglets (Profil > Score
+  // anti-inflammatoire, docs/score-anti-inflammatoire.md).
+  const inflammationOn = !!settings.inflammation?.enabled && (activeView === 'resume' || activeView === 'nutrition')
+  const { ctx: inflammationCtx, loading: loadingInflammation } = useInflammationContext(entries, inflammationOn)
+  const inflammationByDate = useMemo(() => {
+    if (!inflammationOn || loadingInflammation) return null
+    return Object.fromEntries(Object.keys(days).map(d => [d, evaluateDayInflammation(days[d], MEALS_ORDER, inflammationCtx).day]))
+  }, [inflammationOn, loadingInflammation, days, inflammationCtx])
+  const inflammationSummary = useMemo(
+    () => (inflammationByDate ? summarizePeriodInflammation(inflammationByDate, statDateKeys) : null),
+    [inflammationByDate, statDateKeys],
+  )
+
   // Période sans repas mais avec de l'activité → on ouvre d'emblée sur Activité.
   useEffect(() => {
     if (!loading && !hasEntries && hasSport && (view === 'resume' || view === 'nutrition')) {
@@ -673,6 +689,7 @@ export default function HistoryPage() {
                       excluded={excludedDates.has(d)} highlight={highlightKey === d}
                       onOpenDay={openDayInToday}
                       glycemic={glByDate?.[d] ?? null}
+                      inflammation={inflammationByDate?.[d] ?? null}
                     />
                   ))}
             </>
@@ -693,6 +710,13 @@ export default function HistoryPage() {
                 <>
                   <div className="section-title">Charge glycémique</div>
                   <GlycemicHistorySection summary={glSummary} objectif={glObjectif} overGoalDays={glOverGoalDays} />
+                </>
+              )}
+
+              {inflammationSummary && (
+                <>
+                  <div className="section-title">Score anti-inflammatoire</div>
+                  <InflammationHistorySection summary={inflammationSummary} fodmap={!!settings.fodmap?.enabled} />
                 </>
               )}
 

@@ -20,6 +20,7 @@ import {
   recettePortionRows, repasTypePortionRows, checkHealth,
 } from '../lib/plannerHealth'
 import { useGlycemicContext } from './useGlycemic'
+import { useInflammationContext } from './useInflammation'
 import { useRowsFodmap } from './useFodmapProfile'
 import { planToPlannedRows, addDaysStr } from '../lib/mealPlannerApply'
 
@@ -193,7 +194,8 @@ function useHealthProfiles(recettes, ingredientsByRecette, repasTypes, favorites
   )
   const { ctx: glCtx, loading: loadingGl } = useGlycemicContext(allRows)
   const { profileOf: fodmapProfileOf, loading: loadingFodmap, failed: fodmapFailed } = useRowsFodmap(allRows)
-  const loading = loadingGl || loadingFodmap
+  const { ctx: inflammationCtx, loading: loadingInflammation } = useInflammationContext(allRows)
+  const loading = loadingGl || loadingFodmap || loadingInflammation
 
   const profiles = useMemo(() => {
     const out = new Map()
@@ -207,22 +209,22 @@ function useHealthProfiles(recettes, ingredientsByRecette, repasTypes, favorites
         { recettesById, templatesById },
       )
       const minerals = Object.fromEntries(HEALTH_MINERALS.map(f => [f.key, micros[f.key] || 0]))
-      out.set(id, healthProfile(rows, { glCtx, fodmapProfileOf, minerals }))
+      out.set(id, healthProfile(rows, { glCtx, inflammationCtx, fodmapProfileOf, minerals }))
     }
     return out
-  }, [loading, rowsById, recettesById, templatesById, glCtx, fodmapProfileOf])
+  }, [loading, rowsById, recettesById, templatesById, glCtx, inflammationCtx, fodmapProfileOf])
 
   const foodProfileOf = useMemo(() => {
     const cache = new Map()
     return (food) => {
       const key = foodKey(food)
       if (!cache.has(key)) {
-        const at = (g) => healthProfile([favoriteRow(food, g)], { glCtx, fodmapProfileOf })
+        const at = (g) => healthProfile([favoriteRow(food, g)], { glCtx, inflammationCtx, fodmapProfileOf })
         cache.set(key, { per100: at(100), small: at(1) })
       }
       return cache.get(key)
     }
-  }, [glCtx, fodmapProfileOf])
+  }, [glCtx, inflammationCtx, fodmapProfileOf])
 
   return { profiles, foodProfileOf, loading, fodmapFailed }
 }
@@ -271,7 +273,7 @@ export function useMealPlanner({ defaultStartDate } = {}) {
     randomMode: false,    // true : recettes tirées au hasard, sans tenir compte des macros
     bannedIds: [],        // recettes / repas types interdits (jamais tirés)
     pinnedIds: [],        // recettes / repas types imposés (forcément dans le plan)
-    health: NO_HEALTH,    // critères santé : { gl, fodmap, minerals }, voir plannerHealth.js
+    health: NO_HEALTH,    // critères santé : { gl, fodmap, inflammation, minerals }, voir plannerHealth.js
     mealConfig: null,     // rempli au premier rendu utile (voir effectiveConfig)
     excludedMeals: [],    // repas exclus de CE plan (sans toucher meal_enabled global)
     forcedMeals: [],      // Collation désactivée dans le profil mais incluse dans CE plan

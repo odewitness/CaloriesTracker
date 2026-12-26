@@ -10,7 +10,7 @@ import { useToast } from '../lib/toast'
 import { useConfirm } from '../lib/confirm'
 import {
   User, Scale, Target, UtensilsCrossed, Droplet, Bell, Lightbulb,
-  LogOut, ChevronRight, ChevronDown, Info, HeartPulse, Dumbbell, Camera, Wheat, Moon, Activity, Download,
+  LogOut, ChevronRight, ChevronDown, Info, HeartPulse, Dumbbell, Camera, Wheat, Moon, Activity, Download, Leaf,
 } from 'lucide-react'
 import { litres } from '../lib/water'
 import Loader from '../components/Loader'
@@ -27,6 +27,7 @@ import CycleSection from '../components/profile/CycleSection'
 import SportSection from '../components/profile/SportSection'
 import FodmapSection from '../components/profile/FodmapSection'
 import GlycemicSection from '../components/profile/GlycemicSection'
+import InflammationSection from '../components/profile/InflammationSection'
 import SleepSection from '../components/profile/SleepSection'
 import DataSection from '../components/profile/DataSection'
 import { STOOL_TRACKER_USER_ID } from '../lib/featureFlags'
@@ -344,6 +345,16 @@ export default function ProfilePage() {
     )
   }
 
+  if (section === 'inflammation') {
+    return (
+      <InflammationSection
+        inflammation={settings.inflammation}
+        onPatch={(patch) => updateSettings({ inflammation: { ...settings.inflammation, ...patch } })}
+        onBack={back}
+      />
+    )
+  }
+
   if (section === 'donnees') return <DataSection onBack={back} />
 
   // ── Hub ──────────────────────────────────────────────────────────────────
@@ -428,6 +439,7 @@ export default function ProfilePage() {
         <NavRow icon={<Moon size={18} />} label="Sommeil" value={sleepSummary} onClick={() => setSection('sommeil')} />
         <NavRow icon={<Wheat size={18} />} label="FODMAP" value={fodmapSummary} onClick={() => setSection('fodmap')} />
         <NavRow icon={<Activity size={18} />} label="Glycémie" value={glycemicSummary} onClick={() => setSection('glycemie')} />
+        <NavRow icon={<Leaf size={18} />} label="Score anti-inflammatoire" value={settings.inflammation?.enabled ? 'Affiché' : 'Masqué'} onClick={() => setSection('inflammation')} />
         <NavRow icon={<Bell size={18} />} label="Notifications" value={notifSummary} onClick={() => setSection('notifications')} />
         <NavRow icon={<Lightbulb size={18} />} label="Page du jour" value={jourSummary} onClick={() => setSection('jour')} />
       </div>

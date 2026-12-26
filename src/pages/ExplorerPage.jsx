@@ -1,4 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react'
+import { memoFoodInflammation, foundLevel, passesInflammationFilter } from '../lib/inflammation'
+import { InflammationPill } from '../components/InflammationPanel'
 import { useLocation } from 'react-router-dom'
 import { Search, SlidersHorizontal, ArrowUpDown, Star, Plus } from 'lucide-react'
 import { supabase } from '../lib/supabase'
@@ -103,7 +105,7 @@ function ControlButton({ icon, label, badge, active, onClick }) {
 // seulement pour les aliments modérés/élevés à la portion ; 'all' = pour tous
 // les niveaux connus (quand un filtre FODMAP est actif, pour voir pourquoi
 // l'aliment passe).
-function ExplorerRow({ food, sortField, sort, isFav, onSelect, onToggleFav, gapFields, remainingKcal, usage, onQuickAdd, fodmapMode = null, glycemicMode = null }) {
+function ExplorerRow({ food, sortField, sort, isFav, onSelect, onToggleFav, gapFields, remainingKcal, usage, onQuickAdd, fodmapMode = null, glycemicMode = null, inflammationMode = null }) {
   const { base, kcalRef } = sort
   const val = fieldValue(food, sortField, base, kcalRef)
   const portion = getPortion(food)
@@ -143,6 +145,11 @@ function ExplorerRow({ food, sortField, sort, isFav, onSelect, onToggleFav, gapF
   const glEv = giProfile && giProfile.carbsPer100 >= 1 ? evaluateGl(giProfile, portion.g) : null
   const showGl = !!glEv && (glycemicMode === 'all' ? glEv.level !== 'unknown' : glEv.level === 'high')
   const glPillText = glEv?.gl != null ? `CG ${formatGl(glEv.gl)}` : 'CG faible'
+
+  // Étiquette anti-inflammatoire : toujours, sauf « neutre » (affiché seulement
+  // quand le filtre est actif) et les aliments jamais notés.
+  const inflamLevel = inflammationMode ? foundLevel(memoFoodInflammation(food)) : null
+  const showInflam = !!inflamLevel && inflamLevel !== 'unknown' && (inflammationMode === 'all' || inflamLevel !== 'neutral')
 
   const category = getCategoryLabel(food.categorie)
   const catColor = getFoodCategoryColor(category)
@@ -187,8 +194,9 @@ function ExplorerRow({ food, sortField, sort, isFav, onSelect, onToggleFav, gapF
           )}
         </div>
 
-        {(badge || micro || showFodmap || showGl) && (
+        {(badge || micro || showFodmap || showGl || showInflam) && (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 5 }}>
+            {showInflam && <InflammationPill small level={inflamLevel} />}
             {showGl && <GlPill small level={glEv.level} text={glPillText} />}
             {showFodmap && <FodmapPill small level={fodmapLevel} text={FODMAP_ROW_LABEL[fodmapLevel]} />}
             {badge && (
@@ -285,6 +293,7 @@ export default function ExplorerPage() {
   const { settings } = useSettings()
   const fodmapEnabled = !!settings.fodmap?.enabled
   const glycemicEnabled = !!settings.glycemie?.enabled
+  const inflammationEnabled = !!settings.inflammation?.enabled
   const toast = useToast()
 
   const today = useMemo(() => todayStr(), [])
@@ -377,6 +386,9 @@ export default function ExplorerPage() {
     if (glycemicEnabled && filters.lowGl) {
       list = list.filter(f => passesLowGlFilter(f, getPortion(f).g))
     }
+    if (inflammationEnabled && filters.inflammation?.length) {
+      list = list.filter(f => passesInflammationFilter(f, filters.inflammation))
+    }
     // Classement par portion : seuls les aliments ayant une portion renseignée
     // en base sont comparables entre eux (voir hasDeclaredPortion). Ne
     // s'applique qu'aux nutriments réels : `base` peut valoir 'portion' en
@@ -387,7 +399,7 @@ export default function ExplorerPage() {
     // un critère invisible et sans rapport avec le tri affiché.
     if (sort.base === 'portion' && !sortField.virtual) list = list.filter(hasDeclaredPortion)
     return sortFoods(list, sort, getUsage)
-  }, [foods, filters, sort, isFavorite, remaining, usageMap, sortField, fodmapEnabled, glycemicEnabled])
+  }, [foods, filters, sort, isFavorite, remaining, usageMap, sortField, fodmapEnabled, glycemicEnabled, inflammationEnabled])
 
   // Suggestion à deux aliments (voir suggestCombo) : reste réservée à « tient
   // dans mes calories restantes » coché, c'est le seul cas où combiner deux
@@ -495,6 +507,7 @@ export default function ExplorerPage() {
     filters.claims.length + filters.categories.length + filters.cooking.length +
     (fodmapEnabled ? filters.fodmap.length : 0) +
     (glycemicEnabled && filters.lowGl ? 1 : 0) +
+    (inflammationEnabled ? filters.inflammation.length : 0) +
     (filters.favoritesOnly ? 1 : 0) + (filters.fitsRemainingKcal ? 1 : 0)
 
   return (
@@ -630,6 +643,7 @@ export default function ExplorerPage() {
               onQuickAdd={handleQuickAdd}
               fodmapMode={fodmapEnabled ? (filters.fodmap.length ? 'all' : 'notable') : null}
               glycemicMode={glycemicEnabled ? (filters.lowGl ? 'all' : 'notable') : null}
+              inflammationMode={inflammationEnabled ? (filters.inflammation.length ? 'all' : 'notable') : null}
             />
           ))}
           {visible < results.length && (
@@ -650,6 +664,7 @@ export default function ExplorerPage() {
           categories={categories}
           fodmapEnabled={fodmapEnabled}
           glycemicEnabled={glycemicEnabled}
+          inflammationEnabled={inflammationEnabled}
           onChange={setFilters}
           onClose={() => setFilterOpen(false)}
         />

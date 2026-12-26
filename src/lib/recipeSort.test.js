@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { recipePortionGl } from './glycemic'
 import { buildFodmapProfile, recipePortionFodmap } from './fodmap'
-import { sortRecettes, filterByGlLevels, filterByFodmapLevels, isCustomFilter, describeActiveFilters, describeSortField, DEFAULT_SORT } from './recipeSort'
+import { sortRecettes, filterByGlLevels, filterByFodmapLevels, filterByInflammationLevels, isCustomFilter, describeActiveFilters, describeSortField, DEFAULT_SORT } from './recipeSort'
 
 const ctx = { customGi: new Map([['riz', 50]]), recipes: new Map() }
 const rice = (glucides) => ({ food_name: 'Riz', food_source: 'custom', food_ref_id: 'riz', qty_g: 100, glucides })
@@ -87,5 +87,26 @@ describe('recettes par FODMAP d’une portion', () => {
     expect(isCustomFilter(active)).toBe(true)
     expect(describeActiveFilters(active)).toEqual(['FODMAP probablement faible'])
     expect(describeSortField({ field: 'fodmap', dir: 'asc' }, 'per100g')).toBe('FODMAP (les - riches), par portion')
+  })
+})
+
+describe('recettes par score anti-inflammatoire', () => {
+  const recipes = ['neutre', 'bonne', 'mauvaise', 'floue', 'sans'].map(id => ({ id, nom: id, portions: 2 }))
+  const byId = {
+    neutre: { avg: 0, level: 'neutral' }, bonne: { avg: 1.5, level: 'anti2' }, mauvaise: { avg: -1.5, level: 'pro2' },
+    floue: { avg: 2, level: 'unknown' }, sans: null,
+  }
+  const order = (dir) => ids(sortRecettes(recipes, { primary: { field: 'inflammation', dir }, secondary: null, basis: 'per100g' }, null, null, byId))
+
+  it('trie sur la note, notes incomplètes à la fin dans les deux sens', () => {
+    expect(order('desc')).toEqual(['bonne', 'neutre', 'mauvaise', 'floue', 'sans'])
+    expect(order('asc').slice(0, 3)).toEqual(['mauvaise', 'neutre', 'bonne'])
+  })
+
+  it('filtre par étiquette, et ne filtre rien sans données', () => {
+    expect(ids(filterByInflammationLevels(recipes, ['anti2', 'neutral'], byId))).toEqual(['neutre', 'bonne'])
+    expect(filterByInflammationLevels(recipes, ['anti2'], null)).toHaveLength(recipes.length)
+    expect(isCustomFilter({ ...DEFAULT_SORT, inflammationLevels: ['anti2'] })).toBe(true)
+    expect(describeSortField({ field: 'inflammation', dir: 'desc' }, 'portion')).toBe('score anti-inflammatoire (les meilleures notes)')
   })
 })

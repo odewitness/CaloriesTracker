@@ -11,6 +11,7 @@ import { SEASONS, getSeasonIcon } from '../lib/seasons'
 import { getRecipeCategoryIcon } from '../lib/categoryIcons'
 import EmptyState from './EmptyState'
 import GlycemicLine from './GlycemicLine'
+import InflammationLine from './InflammationLine'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Extrait de MealTemplatesSection.jsx, pour être réutilisable comme "page dédiée"
@@ -188,6 +189,7 @@ export default function EditMealTemplatePage({ repas, onSave, onClose }) {
           ))}
 
           <GlycemicLine rows={items} portions={portions} label="Charge glycémique par portion" style={{ marginTop: 12 }} />
+          <InflammationLine rows={items} style={{ marginTop: 8 }} />
         </div>
 
         <button className="btn-primary" onClick={save} disabled={saving} style={{ marginTop: 8, opacity: saving ? 0.7 : 1 }}>

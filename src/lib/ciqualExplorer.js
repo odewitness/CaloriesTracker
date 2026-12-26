@@ -439,6 +439,9 @@ export const DEFAULT_FILTERS = {
   // proposé seulement si l'affichage de la charge glycémique est activé.
   // Appliqué par ExplorerPage (le calcul vit dans glycemic.js).
   lowGl: false,
+  // Étiquettes anti-inflammatoires retenues (niveaux de inflammation.js),
+  // proposées seulement si le score est activé. Appliqué par ExplorerPage.
+  inflammation: [],
 }
 
 // Libellés des pastilles FODMAP actives (recopiés de FODMAP_FILTERS pour ne
@@ -450,6 +453,9 @@ const FODMAP_FILTER_LABELS = {
   polyols: 'Polyols faibles',
   lactose: 'Lactose faible',
 }
+
+// Idem pour les étiquettes anti-inflammatoires (inflammation.js).
+const INFLAMMATION_FILTER_LABELS = { anti2: 'Anti-inflammatoires', anti1: 'Plutôt anti-inflammatoires', neutral: 'Neutres ou discutés', pro1: 'Plutôt pro-inflammatoires', pro2: 'Pro-inflammatoires' }
 
 // La page s'ouvre sur un tri par nom : aucun nutriment n'est privilégié tant
 // que l'utilisatrice n'en a pas choisi un. Ni les filtres ni le tri ne sont
@@ -526,6 +532,9 @@ export function describeActiveFilters(filters, remainingKcal) {
     out.push({ id: `fodmap:${k}`, kind: 'fodmap', value: k, label: FODMAP_FILTER_LABELS[k] || k })
   }
   if (filters.lowGl) out.push({ id: 'lowGl', kind: 'lowGl', label: 'Charge glycémique faible' })
+  for (const k of filters.inflammation || []) {
+    out.push({ id: `inflammation:${k}`, kind: 'inflammation', value: k, label: INFLAMMATION_FILTER_LABELS[k] || k })
+  }
   if (filters.favoritesOnly) out.push({ id: 'fav', kind: 'favoritesOnly', label: 'Mes favoris' })
   if (filters.fitsRemainingKcal) {
     out.push({
@@ -542,6 +551,7 @@ export function removeFilter(filters, item) {
   if (item.kind === 'category') return { ...filters, categories: filters.categories.filter(c => c !== item.value) }
   if (item.kind === 'cooking')  return { ...filters, cooking: filters.cooking.filter(k => k !== item.value) }
   if (item.kind === 'fodmap')   return { ...filters, fodmap: (filters.fodmap || []).filter(k => k !== item.value) }
+  if (item.kind === 'inflammation') return { ...filters, inflammation: (filters.inflammation || []).filter(k => k !== item.value) }
   return { ...filters, [item.kind]: false }
 }
 

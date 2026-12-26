@@ -10,10 +10,11 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { sumGl, glLevel, scaleGlRows, glSumLevel, GL_DAY_LOW_MAX, GL_DAY_MEDIUM_MAX } from './glycemic'
 import { evaluateMeal, FODMAP_GROUPS } from './fodmap'
+import { sumInflammation, averageLevel, formatNote } from './inflammation'
 import { MINERAL_FIELDS } from './nutrients'
 import { recipeReferenceWeight } from './recipeNutrition'
 
-export const NO_HEALTH = { gl: null, fodmap: null, minerals: [] }
+export const NO_HEALTH = { gl: null, fodmap: null, inflammation: null, minerals: [] }
 
 // Charge glycémique : une zone sur la JOURNÉE (repère : moins de 80 = faible,
 // voir GL_DAY_LOW_MAX), répartie à parts égales entre les repas. `min` : en
@@ -39,6 +40,17 @@ export const FODMAP_CRITERIA = [
   { key: 'moderate', label: 'Modéré accepté', max: 2, levels: ['low', 'likely-low', 'moderate'], hint: 'Ajoute aussi les recettes modérées, un peu au-dessus du seuil.' },
 ]
 
+// Score anti-inflammatoire de la recette (moyenne de ses ingrédients, voir
+// inflammation.js). La note ne dépend pas de la quantité : aucune portion à borner.
+export const INFLAMMATION_CRITERIA = [
+  { key: 'anti2', label: 'Anti-inflammatoires', levels: ['anti2'], hint: 'Seulement les recettes à 8/10 ou plus : beaucoup de légumes, légumineuses, poisson gras ou fruits à coque.' },
+  { key: 'anti1', label: 'Plutôt anti ou mieux', levels: ['anti2', 'anti1'], hint: 'Les recettes à 6/10 ou plus.' },
+  { key: 'neutral', label: 'Neutre accepté', levels: ['anti2', 'anti1', 'neutral'], hint: 'Écarte seulement les recettes du côté pro-inflammatoire.' },
+]
+export const DEFAULT_INFLAMMATION = 'anti1'
+// Un favori ajouté par le plan ne doit pas tirer le repas vers le bas.
+const ADDON_INFLAMMATION_LEVELS = ['anti2', 'anti1', 'neutral']
+
 // Les plus recherchés d'abord. Sans sodium, sel ni chlorure : personne ne
 // cherche à en manger plus.
 export const HEALTH_MINERALS = [
@@ -58,16 +70,18 @@ export function normalizeHealth(h) {
   return {
     gl: GL_CRITERIA.some(c => c.key === h?.gl) ? h.gl : null,
     fodmap: FODMAP_CRITERIA.some(c => c.key === h?.fodmap) ? h.fodmap : null,
+    inflammation: INFLAMMATION_CRITERIA.some(c => c.key === h?.inflammation) ? h.inflammation : null,
     minerals: (h?.minerals || []).filter(k => HEALTH_MINERALS.some(f => f.key === k)),
   }
 }
 
 export function hasHealthCriteria(h) {
-  return !!(h && (h.gl || h.fodmap || h.minerals?.length))
+  return !!(h && (h.gl || h.fodmap || h.inflammation || h.minerals?.length))
 }
 
 const glCriterion = (h) => GL_CRITERIA.find(c => c.key === h?.gl) || null
 const fodmapCriterion = (h) => FODMAP_CRITERIA.find(c => c.key === h?.fodmap) || null
+const inflammationCriterion = (h) => INFLAMMATION_CRITERIA.find(c => c.key === h?.inflammation) || null
 
 // Lignes d'aliments d'UNE portion d'une recette ou d'une part de repas type.
 // Une recette rangée dans un repas type est remplacée par ses ingrédients.
@@ -99,8 +113,9 @@ function scaleRows(rows, factor) {
 //   gl.upper : charge glycémique au pire, l'IG inconnu étant compté à 100 ;
 //   fodmap.loads : { [famille]: part de son seuil }.
 // Ces valeurs sont proportionnelles à la quantité mangée.
-export function healthProfile(rows, { glCtx, fodmapProfileOf, minerals = {} }) {
+export function healthProfile(rows, { glCtx, inflammationCtx, fodmapProfileOf, minerals = {} }) {
   const usable = rows.filter(r => r.qty_g > 0)
+  const inflammation = sumInflammation(usable, inflammationCtx)
   const sum = sumGl(scaleGlRows(usable, 1).map((r, i) => ({ ...r, id: i })), glCtx)
   const ev = evaluateMeal(usable.map((r, i) => ({ id: i, name: r.food_name, qtyG: r.qty_g, profile: fodmapProfileOf(r) })))
   // Un aliment non évaluable peut cacher n'importe quoi : le niveau n'est plus
@@ -116,6 +131,10 @@ export function healthProfile(rows, { glCtx, fodmapProfileOf, minerals = {} }) {
       level: level || 'unknown',
       loads: Object.fromEntries(ev.rows.map(r => [r.key, r.load])),
     },
+    inflammation: {
+      avg: inflammation.avg,
+      level: inflammation.incomplete ? 'unknown' : inflammation.level,
+    },
     minerals,
   }
 }
@@ -123,7 +142,7 @@ export function healthProfile(rows, { glCtx, fodmapProfileOf, minerals = {} }) {
 const maxLoad = (loads) => Math.max(0, ...Object.values(loads))
 
 // La recette passe-t-elle les critères, pour une brique de cette catégorie ?
-//   failed : 'gl' | 'fodmap' | clé de minéral, pour dire pourquoi elle est écartée ;
+//   failed : 'gl' | 'fodmap' | 'inflammation' | clé de minéral, pour dire pourquoi elle est écartée ;
 //   minScale / maxScale : portions entre lesquelles elle les respecte encore
 //   (une double part double la charge glycémique et les FODMAP).
 // `mealCount` : nombre de repas du plan, pour la part de charge glycémique de chacun.
@@ -143,6 +162,8 @@ export function checkHealth(profile, health, categorie, mealCount) {
     if (!profile || !fodmap.levels.includes(profile.fodmap.level)) { failed.push('fodmap'); maxScale = 1 }
     else if (load > 0) maxScale = Math.min(maxScale, fodmap.max / load)
   }
+  const inflammation = inflammationCriterion(health)
+  if (inflammation && !inflammation.levels.includes(profile?.inflammation?.level)) failed.push('inflammation')
   for (const key of health?.minerals || []) {
     const wanted = richAmount(HEALTH_MINERALS.find(f => f.key === key), categorie)
     const amount = profile?.minerals[key] || 0
@@ -162,6 +183,10 @@ export function describeFailure(profile, key, categorie) {
   if (key === 'fodmap') {
     if (!profile || profile.fodmap.level === 'unknown') return 'FODMAP inconnus'
     return { 'likely-low': 'FODMAP : données incomplètes', moderate: 'FODMAP modérés', 'likely-high': 'FODMAP probablement élevés' }[profile.fodmap.level] || 'FODMAP élevés'
+  }
+  if (key === 'inflammation') {
+    if (!profile?.inflammation || profile.inflammation.level === 'unknown') return 'Score anti-inflammatoire incomplet'
+    return `Score anti-inflammatoire trop bas (${formatNote(profile.inflammation.avg)})`
   }
   const field = HEALTH_MINERALS.find(f => f.key === key)
   return `Pas assez riche en ${field.label.toLowerCase()} (${formatAmount(profile?.minerals[key] || 0)} ${field.unit}, il en faut ${formatAmount(richAmount(field, categorie))})`
@@ -183,6 +208,7 @@ export function createHealthGuard(health, { profileOf, foodProfileOf, mealCount 
   if (!hasHealthCriteria(health)) return null
   const gl = glCriterion(health)
   const fodmap = fodmapCriterion(health)
+  const inflammation = inflammationCriterion(health)
   const glMax = gl ? glMealMax(gl, mealCount) : null
 
   // Appelé des milliers de fois par génération : charges en tableaux (même ordre
@@ -203,6 +229,7 @@ export function createHealthGuard(health, { profileOf, foodProfileOf, mealCount 
       const p = foodProfileOf(food)
       // À 1 g, seuls restent les niveaux dus au manque de données.
       const allowed = !!p && (!fodmap || fodmap.levels.includes(p.small.fodmap.level))
+        && (!inflammation || ADDON_INFLAMMATION_LEVELS.includes(p.per100.inflammation?.level))
       foodCache.set(food, { allowed, loads: toLoads(p?.per100) })
     }
     return foodCache.get(food)
@@ -237,7 +264,7 @@ export function createHealthGuard(health, { profileOf, foodProfileOf, mealCount 
     // Grammes de ce favori qu'on peut encore ajouter à un repas (`used` :
     // mealLoads du repas, null = repas vide). 0 = aucun.
     addonCapG: (food, used) => {
-      if (!keys.length) return Infinity
+      if (!keys.length && !inflammation) return Infinity
       const { allowed, loads } = foodInfo(food)
       if (!allowed) return 0
       let cap = Infinity
@@ -279,7 +306,7 @@ function scaledFodmapLevel(profile, factor) {
 }
 
 // Ce que vaut un élément du plan sur chaque critère actif :
-// [{ key, kind: 'gl' | 'fodmap' | 'mineral', level?, text }].
+// [{ key, kind: 'gl' | 'fodmap' | 'inflammation' | 'mineral', level?, text }].
 export function describeItemHealth(profile, factor, health) {
   if (!profile || !hasHealthCriteria(health)) return []
   const out = []
@@ -289,6 +316,9 @@ export function describeItemHealth(profile, factor, health) {
     out.push({ key: 'gl', kind: 'gl', level: known ? glLevel(value) : 'unknown', text: `CG ${known ? '' : '≥ '}${Math.round(value)}` })
   }
   if (health.fodmap) out.push({ key: 'fodmap', kind: 'fodmap', level: scaledFodmapLevel(profile, factor) })
+  if (health.inflammation && profile.inflammation) {
+    out.push({ key: 'inflammation', kind: 'inflammation', level: averageLevel(profile.inflammation.avg), text: `Inflam. ${formatNote(profile.inflammation.avg)}` })
+  }
   for (const key of health.minerals) {
     const field = HEALTH_MINERALS.find(f => f.key === key)
     out.push({ key, kind: 'mineral', text: `${field.label} ${formatAmount((profile.minerals[key] || 0) * factor)} ${field.unit}` })
@@ -301,6 +331,7 @@ export function describeCriteria(health) {
   const out = []
   if (health?.gl) out.push(`CG ${glCriterion(health).label.toLowerCase()} par jour`)
   if (health?.fodmap) out.push(health.fodmap === 'moderate' ? 'FODMAP faibles ou modérés' : 'FODMAP faibles')
+  if (health?.inflammation) out.push({ anti2: 'Anti-inflammatoires', anti1: 'Plutôt anti-inflammatoires', neutral: 'Sans les pro-inflammatoires' }[health.inflammation])
   for (const key of health?.minerals || []) out.push(`Riche en ${HEALTH_MINERALS.find(f => f.key === key).label.toLowerCase()}`)
   return out
 }

@@ -23,6 +23,10 @@ export const GLYCEMIC_SORT_FIELD = { key: 'glycemic', label: 'Charge glycémique
 // Idem pour les FODMAP (Profil > FODMAP), eux aussi jugés sur une portion.
 export const FODMAP_SORT_FIELD = { key: 'fodmap', label: 'FODMAP', ascLabel: 'Les - riches', descLabel: 'Les + riches' }
 
+// Idem pour le score anti-inflammatoire (Profil > Score anti-inflammatoire). La
+// note est une moyenne : elle ne dépend ni de la portion ni de la base choisie.
+export const INFLAMMATION_SORT_FIELD = { key: 'inflammation', label: 'Score anti-inflammatoire', ascLabel: 'Les - bonnes notes', descLabel: 'Les meilleures notes' }
+
 export const SORT_BASES = [
   { key: 'per100g', label: 'Pour 100 g' },
   { key: 'portion', label: 'Par portion' },
@@ -30,7 +34,7 @@ export const SORT_BASES = [
 
 export const DEFAULT_SORT = {
   primary: { field: 'nom', dir: 'asc' }, secondary: null, basis: 'per100g',
-  categories: [], saisons: [], prepRanges: [], cookRanges: [], restRanges: [], glLevels: [], fodmapLevels: [],
+  categories: [], saisons: [], prepRanges: [], cookRanges: [], restRanges: [], glLevels: [], fodmapLevels: [], inflammationLevels: [],
 }
 
 // Une recette matche le filtre si elle a au moins une des catégories
@@ -126,6 +130,32 @@ function compareByFodmap(a, b, dir, fodmapById) {
   return dir === 'desc' ? -cmp : cmp
 }
 
+// ── Filtre par étiquette anti-inflammatoire ────────────────────────────────
+// `inflammationById` : { [recetteId]: recipeInflammation(...) }
+// (src/lib/inflammation.js), null si désactivé ou pas encore chargé.
+export const INFLAMMATION_FILTER_LEVELS = [
+  { key: 'anti2',   label: 'Anti-inflammatoire' },
+  { key: 'anti1',   label: 'Plutôt anti' },
+  { key: 'neutral', label: 'Neutre' },
+  { key: 'pro1',    label: 'Plutôt pro' },
+  { key: 'pro2',    label: 'Pro-inflammatoire' },
+]
+
+export function filterByInflammationLevels(list, levels, inflammationById) {
+  if (!levels || levels.length === 0 || !inflammationById) return list
+  return list.filter(r => levels.includes(inflammationById[r.id]?.level))
+}
+
+// Sur la note affichée (une décimale sur 10). Sans note fiable : en fin de liste
+// dans les deux sens.
+function compareByInflammation(a, b, dir, inflammationById) {
+  const ia = inflammationById?.[a.id], ib = inflammationById?.[b.id]
+  const missing = (i) => (i?.avg == null || i.level === 'unknown' ? 1 : 0)
+  if (missing(ia) || missing(ib)) return missing(ia) - missing(ib)
+  const cmp = Math.round(ia.avg * 25) - Math.round(ib.avg * 25)
+  return dir === 'desc' ? -cmp : cmp
+}
+
 // Valeur numérique d'un champ pour une recette, selon la base choisie
 // ('per100g' = valeur brute stockée, 'portion' = ramenée au poids d'une
 // portion réelle, même calcul que l'affichage /portion de RecipeCard).
@@ -141,9 +171,10 @@ function getFieldValue(recette, field, basis) {
   return raw * (poidsParPortion / 100)
 }
 
-export function compareByField(a, b, field, dir, basis, glById = null, fodmapById = null) {
+export function compareByField(a, b, field, dir, basis, glById = null, fodmapById = null, inflammationById = null) {
   if (field === GLYCEMIC_SORT_FIELD.key) return compareByGl(a, b, dir, glById)
   if (field === FODMAP_SORT_FIELD.key) return compareByFodmap(a, b, dir, fodmapById)
+  if (field === INFLAMMATION_SORT_FIELD.key) return compareByInflammation(a, b, dir, inflammationById)
   if (field === 'nom') {
     const cmp = (a.nom || '').localeCompare(b.nom || '', 'fr')
     return dir === 'desc' ? -cmp : cmp
@@ -162,12 +193,12 @@ export function compareByField(a, b, field, dir, basis, glById = null, fodmapByI
   return dir === 'desc' ? -cmp : cmp
 }
 
-export function sortRecettes(list, { primary, secondary, basis }, glById = null, fodmapById = null) {
+export function sortRecettes(list, { primary, secondary, basis }, glById = null, fodmapById = null, inflammationById = null) {
   return [...list].sort((a, b) => {
-    const c1 = compareByField(a, b, primary.field, primary.dir, basis, glById, fodmapById)
+    const c1 = compareByField(a, b, primary.field, primary.dir, basis, glById, fodmapById, inflammationById)
     if (c1 !== 0) return c1
     if (secondary) {
-      const c2 = compareByField(a, b, secondary.field, secondary.dir, basis, glById, fodmapById)
+      const c2 = compareByField(a, b, secondary.field, secondary.dir, basis, glById, fodmapById, inflammationById)
       if (c2 !== 0) return c2
     }
     return (a.nom || '').localeCompare(b.nom || '', 'fr') // tie-break stable
@@ -175,12 +206,12 @@ export function sortRecettes(list, { primary, secondary, basis }, glById = null,
 }
 
 export function describeSortField({ field, dir }, basis) {
-  const f = [...SORT_FIELDS, GLYCEMIC_SORT_FIELD, FODMAP_SORT_FIELD].find(x => x.key === field)
+  const f = [...SORT_FIELDS, GLYCEMIC_SORT_FIELD, FODMAP_SORT_FIELD, INFLAMMATION_SORT_FIELD].find(x => x.key === field)
   if (!f) return ''
   const name = field === FODMAP_SORT_FIELD.key ? f.label : f.label.toLowerCase()
   const base = `${name} (${(dir === 'asc' ? f.ascLabel : f.descLabel).toLowerCase()})`
   if ([GLYCEMIC_SORT_FIELD.key, FODMAP_SORT_FIELD.key].includes(field)) return `${base}, par portion`
-  return field !== 'nom' && basis === 'portion' ? `${base}, par portion` : base
+  return !['nom', INFLAMMATION_SORT_FIELD.key].includes(field) && basis === 'portion' ? `${base}, par portion` : base
 }
 
 export function isCustomSort(sort) {
@@ -188,7 +219,7 @@ export function isCustomSort(sort) {
 }
 
 export function isCustomFilter(sort) {
-  return [sort.categories, sort.saisons, sort.prepRanges, sort.cookRanges, sort.restRanges, sort.glLevels, sort.fodmapLevels].some(a => a && a.length > 0)
+  return [sort.categories, sort.saisons, sort.prepRanges, sort.cookRanges, sort.restRanges, sort.glLevels, sort.fodmapLevels, sort.inflammationLevels].some(a => a && a.length > 0)
 }
 
 // Libellés lisibles de tous les filtres actifs (catégories + saisons +
@@ -212,6 +243,10 @@ export function describeActiveFilters(sort) {
   for (const key of sort.fodmapLevels || []) {
     const level = FODMAP_FILTER_LEVELS.find(l => l.key === key)
     if (level) labels.push(`FODMAP ${level.label.toLowerCase()}`)
+  }
+  for (const key of sort.inflammationLevels || []) {
+    const level = INFLAMMATION_FILTER_LEVELS.find(l => l.key === key)
+    if (level) labels.push(`inflammation : ${level.label.toLowerCase()}`)
   }
   return labels
 }

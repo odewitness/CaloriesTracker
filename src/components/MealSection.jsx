@@ -5,6 +5,8 @@ import PlannedMealCard from './PlannedMealCard'
 import FodmapPill, { FODMAP_LEVEL_STYLE, FODMAP_NOTABLE } from './FodmapPill'
 import { GlPill } from './GlycemicPanel'
 import { formatGl } from '../lib/glycemic'
+import { InflammationPill, INFLAMMATION_LEVEL_STYLE } from './InflammationPanel'
+import { formatNote, INFLAMMATION_LEVEL_LABEL } from '../lib/inflammation'
 
 // Libellés courts des familles FODMAP pour la ligne de résumé d'un repas.
 const FODMAP_SHORT = { oligo: 'fructanes et GOS', fructose: 'fructose', polyols: 'polyols', lactose: 'lactose' }
@@ -56,6 +58,21 @@ function GlycemicMealLine({ glycemic }) {
   )
 }
 
+// Ligne « Inflammation » sous l'en-tête : étiquette et note du repas (moyenne de
+// ses aliments, docs/score-anti-inflammatoire.md).
+function InflammationMealLine({ sum }) {
+  const n = new Set(sum.unknown).size
+  return (
+    <div style={{ padding: '0 14px 10px', display: 'flex', alignItems: 'flex-start', gap: 7, fontSize: 11, lineHeight: 1.4 }}>
+      <span style={{ width: 7, height: 7, borderRadius: '50%', background: INFLAMMATION_LEVEL_STYLE[sum.level].bar, flexShrink: 0, marginTop: 4 }} />
+      <span style={{ color: 'var(--text-muted)' }}>
+        {sum.avg == null ? 'Inflammation : aliments non classés' : `${INFLAMMATION_LEVEL_LABEL[sum.level]} · ${formatNote(sum.avg)}`}
+        {sum.avg != null && n > 0 && ` · ${n} aliment${n > 1 ? 's' : ''} non classé${n > 1 ? 's' : ''}`}
+      </span>
+    </div>
+  )
+}
+
 // Interrupteur on/off « ce repas, ce jour » — même look que celui de
 // MealSplitSection (Profil › Répartition par repas). Rendu seulement quand
 // TodayPage passe `onToggleEnabled` (aujourd'hui : la Collation uniquement).
@@ -81,17 +98,24 @@ function EnabledToggle({ enabled, onToggle, label }) {
 }
 
 // Pastilles à droite du nom d'un aliment : FODMAP modéré/élevé, CG élevée
-// (≥ 20 pour la portion).
-function entryBadges(id, fodmap, glycemic) {
-  const fod = fodmap && FODMAP_NOTABLE.has(fodmap.byId[id]?.overall)
-    ? <FodmapPill small level={fodmap.byId[id].overall} text={`FODMAP ${FODMAP_MEAL_LABEL[fodmap.byId[id].overall]}`} />
-    : null
-  const gl = glycemic?.byId[id]?.level === 'high'
-    ? <GlPill small level="high" text={`CG ${formatGl(glycemic.byId[id].gl)}`} />
-    : null
-  if (!fod && !gl) return null
-  if (!fod || !gl) return fod || gl
-  return <span style={{ display: 'inline-flex', gap: 4, flexShrink: 0 }}>{gl}{fod}</span>
+// (≥ 20 pour la portion), étiquette anti ou pro-inflammatoire (rien si neutre).
+function entryBadges(id, fodmap, glycemic, inflammation) {
+  const fod = fodmap?.byId[id]?.overall
+  const gl = glycemic?.byId[id]
+  const inflam = inflammation?.byId[id]?.level
+  const badges = [
+    inflam && !['neutral', 'unknown'].includes(inflam) && <InflammationPill key="inflam" small level={inflam} />,
+    gl?.level === 'high' && <GlPill key="gl" small level="high" text={`CG ${formatGl(gl.gl)}`} />,
+    FODMAP_NOTABLE.has(fod) && <FodmapPill key="fodmap" small level={fod} text={`FODMAP ${FODMAP_MEAL_LABEL[fod]}`} />,
+  ].filter(Boolean)
+  if (!badges.length) return null
+  if (badges.length === 1) return badges[0]
+  // Trois pastilles côte à côte ne laisseraient plus de place au nom.
+  return (
+    <span style={{ display: 'inline-flex', flexDirection: badges.length > 2 ? 'column' : 'row', alignItems: 'flex-end', gap: badges.length > 2 ? 2 : 4, flexShrink: 0 }}>
+      {badges}
+    </span>
+  )
 }
 
 // plannedItems — repas_planifies non mangés pour ce repas, affichés en
@@ -113,7 +137,9 @@ function entryBadges(id, fodmap, glycemic) {
 // « Charge glycémique » sous l'en-tête + pastille sur les aliments à CG élevée.
 // plannedGlycemicCtx — optionnel, contexte de useGlycemicContext couvrant les
 // aliments de plannedItems : CG sur les cartes des repas prévus.
-export default function MealSection({ name, entries, target, plannedItems = [], onAdd, onDelete, onUpdate, onOpenDetail, onMarkPlannedEaten, onDeletePlanned, onDeleteSeries, onOpenPlannedSource, onShare, onAddFromTemplate, onCreateTemplate, onCopyFromDay, onToggleEnabled, fodmap = null, glycemic = null, plannedGlycemicCtx = null }) {
+// inflammation, plannedInflammationCtx — idem pour le score anti-inflammatoire
+// (sumInflammation du repas, contexte de useInflammationContext).
+export default function MealSection({ name, entries, target, plannedItems = [], onAdd, onDelete, onUpdate, onOpenDetail, onMarkPlannedEaten, onDeletePlanned, onDeleteSeries, onOpenPlannedSource, onShare, onAddFromTemplate, onCreateTemplate, onCopyFromDay, onToggleEnabled, fodmap = null, glycemic = null, plannedGlycemicCtx = null, inflammation = null, plannedInflammationCtx = null }) {
   const enabled = target?.enabled !== false
   const toggleLabel = enabled ? `Désactiver ${name} ce jour` : `Réactiver ${name} ce jour`
   const storageKey = `meal-collapsed:${name}`
@@ -275,6 +301,7 @@ export default function MealSection({ name, entries, target, plannedItems = [], 
       </div>
 
       {glycemic && !glycemic.empty && entries.length > 0 && <GlycemicMealLine glycemic={glycemic} />}
+      {inflammation && !inflammation.empty && entries.length > 0 && <InflammationMealLine sum={inflammation} />}
       {fodmap?.overall && entries.length > 0 && <FodmapMealLine fodmap={fodmap} />}
 
       {/* Planifiés, pas encore mangés — au-dessus, distincts, toujours visibles */}
@@ -285,6 +312,7 @@ export default function MealSection({ name, entries, target, plannedItems = [], 
               key={r.id}
               repas={r}
               glycemicCtx={plannedGlycemicCtx}
+              inflammationCtx={plannedInflammationCtx}
               onMarkEaten={onMarkPlannedEaten}
               onDelete={onDeletePlanned}
               onDeleteSeries={onDeleteSeries}
@@ -303,7 +331,7 @@ export default function MealSection({ name, entries, target, plannedItems = [], 
             onSave={patch => onUpdate(entry.id, patch)}
             onDelete={() => onDelete(entry.id)}
             onOpenDetail={() => onOpenDetail(entry)}
-            badge={entryBadges(entry.id, fodmap, glycemic)}
+            badge={entryBadges(entry.id, fodmap, glycemic, inflammation)}
             bare
           />
         </div>

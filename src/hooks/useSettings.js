@@ -11,6 +11,7 @@ import { DEFAULT_TODAY_SECTIONS_ORDER, normalizeTodaySectionsOrder } from '../li
 import { FODMAP_DEFAULTS, mergeFodmapSettings } from '../lib/fodmap'
 import { SLEEP_DEFAULTS, mergeSleepSettings } from '../lib/sleep'
 import { GLYCEMIC_DEFAULTS, mergeGlycemicSettings } from '../lib/glycemic'
+import { INFLAMMATION_DEFAULTS, mergeInflammationSettings } from '../lib/inflammation'
 
 export const GOAL_AUTO_ADJUST_DEFAULTS = { enabled: false, last_prompt: null }
 
@@ -38,6 +39,9 @@ const DEFAULTS = {
   // Colonne settings.glycemie (supabase/sql/glycemie_settings_setup.sql) : même
   // contrainte que `fodmap`, elle doit exister en base avant le déploiement.
   glycemie: { ...GLYCEMIC_DEFAULTS },
+  // Colonne settings.inflammation (supabase/sql/inflammation_settings_setup.sql) : même
+  // contrainte que `fodmap`, elle doit exister en base avant le déploiement.
+  inflammation: { ...INFLAMMATION_DEFAULTS },
 }
 
 // Applique le même traitement que meal_enabled/meal_overrides aux blocs `water`,
@@ -45,7 +49,7 @@ const DEFAULTS = {
 // si la colonne `settings.water` / `settings.cycle` / `settings.sport` est
 // absente (base pas encore migrée) ou partielle.
 function withWater(row) {
-  return { ...DEFAULTS, ...row, meal_overrides: row?.meal_overrides || {}, meal_enabled: { ...MEAL_ENABLED_DEFAULTS, ...(row?.meal_enabled || {}) }, ordre_sections_jour: normalizeTodaySectionsOrder(row?.ordre_sections_jour), goal_auto_adjust: { ...GOAL_AUTO_ADJUST_DEFAULTS, ...(row?.goal_auto_adjust && typeof row.goal_auto_adjust === 'object' ? row.goal_auto_adjust : {}) }, water: mergeWaterSettings(row?.water), cycle: mergeCycleSettings(row?.cycle), sport: mergeSportSettings(row?.sport), poids_objectif: mergeGoalWeightSettings(row?.poids_objectif), fodmap: mergeFodmapSettings(row?.fodmap), sommeil: mergeSleepSettings(row?.sommeil), glycemie: mergeGlycemicSettings(row?.glycemie) }
+  return { ...DEFAULTS, ...row, meal_overrides: row?.meal_overrides || {}, meal_enabled: { ...MEAL_ENABLED_DEFAULTS, ...(row?.meal_enabled || {}) }, ordre_sections_jour: normalizeTodaySectionsOrder(row?.ordre_sections_jour), goal_auto_adjust: { ...GOAL_AUTO_ADJUST_DEFAULTS, ...(row?.goal_auto_adjust && typeof row.goal_auto_adjust === 'object' ? row.goal_auto_adjust : {}) }, water: mergeWaterSettings(row?.water), cycle: mergeCycleSettings(row?.cycle), sport: mergeSportSettings(row?.sport), poids_objectif: mergeGoalWeightSettings(row?.poids_objectif), fodmap: mergeFodmapSettings(row?.fodmap), sommeil: mergeSleepSettings(row?.sommeil), glycemie: mergeGlycemicSettings(row?.glycemie), inflammation: mergeInflammationSettings(row?.inflammation) }
 }
 
 export function useSettings() {

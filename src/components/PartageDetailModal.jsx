@@ -8,6 +8,7 @@ import Loader from './Loader'
 import Avatar from './Avatar'
 import RecipePhoto from './RecipePhoto'
 import GlycemicLine from './GlycemicLine'
+import InflammationLine from './InflammationLine'
 
 const CHIP_STYLE = {
   display: 'inline-flex', alignItems: 'center', gap: 4,
@@ -109,6 +110,7 @@ export default function PartageDetailModal({ partage, ingredients, loading, isOw
           </div>
           <MacroGrid totals={displayTotals} />
           {factor != null && <GlycemicLine rows={ingredients} portions={nbPortions} style={{ marginTop: 10 }} />}
+          <InflammationLine rows={ingredients} style={{ marginTop: 8 }} />
         </div>
 
         {reactionsSlot}

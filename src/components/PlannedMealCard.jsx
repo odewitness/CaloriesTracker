@@ -3,6 +3,7 @@ import { Check, Trash2, ChevronRight, CalendarX } from 'lucide-react'
 import { fmt } from '../lib/dates'
 import { useConfirm } from '../lib/confirm'
 import { sumGl, glSumText } from '../lib/glycemic'
+import { sumInflammation, inflammationSumText } from '../lib/inflammation'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // PlannedMealCard — carte compacte pour un repas planifié (repas_planifies).
@@ -10,6 +11,8 @@ import { sumGl, glSumText } from '../lib/glycemic'
 //   repas         — ligne repas_planifies { nom, meal, items, mange, source_type, source_id, recurrence_group_id, ... }
 //   glycemicCtx   — optionnel ; contexte de useGlycemicContext, fourni si
 //                   l'affichage de la charge glycémique est activé
+//   inflammationCtx — optionnel ; idem pour le score anti-inflammatoire
+//                   (useInflammationContext)
 //   onMarkEaten() — async, copie les items dans le journal
 //   onDelete()    — async, supprime cette occurrence du repas planifié
 //   onDeleteSeries(recurrenceGroupId) — optionnel ; si fourni ET que repas
@@ -19,12 +22,13 @@ import { sumGl, glSumText } from '../lib/glycemic'
 //                          cliquable et ouvre sa "page dédiée" (recette /
 //                          repas type / aliment)
 // ─────────────────────────────────────────────────────────────────────────────
-export default function PlannedMealCard({ repas, glycemicCtx = null, onMarkEaten, onDelete, onDeleteSeries, onOpenSource }) {
+export default function PlannedMealCard({ repas, glycemicCtx = null, inflammationCtx = null, onMarkEaten, onDelete, onDeleteSeries, onOpenSource }) {
   const confirm = useConfirm()
   const [busy, setBusy] = useState(false)
   const items = repas.items || []
   const totalKcal = items.reduce((s, i) => s + (i.energie_kcal || 0), 0)
   const glText = glycemicCtx ? glSumText(sumGl(items, glycemicCtx)) : null
+  const inflammationText = inflammationCtx ? inflammationSumText(sumInflammation(items, inflammationCtx)) : null
   const clickable = !!onOpenSource
   const missed = !repas.mange && repas.date < fmt(new Date())
   const isSeries = !!repas.recurrence_group_id
@@ -72,7 +76,7 @@ export default function PlannedMealCard({ repas, glycemicCtx = null, onMarkEaten
           {clickable && <ChevronRight size={14} color="var(--text-hint)" style={{ flexShrink: 0 }} />}
         </div>
         <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 1 }}>
-          {items.length} aliment{items.length > 1 ? 's' : ''} · {Math.round(totalKcal)} kcal{glText ? ` · ${glText}` : ''}
+          {items.length} aliment{items.length > 1 ? 's' : ''} · {Math.round(totalKcal)} kcal{glText ? ` · ${glText}` : ''}{inflammationText ? ` · ${inflammationText}` : ''}
         </div>
       </div>
 

@@ -9,6 +9,8 @@ import { deletePlannedMeal, deletePlannedMeals } from '../hooks/usePlannedMeals'
 import { useBatchCooking, removePlanFromBatch } from '../hooks/useBatchCooking'
 import { useGlycemicContext } from '../hooks/useGlycemic'
 import { sumGl, glSumText } from '../lib/glycemic'
+import { useInflammationContext } from '../hooks/useInflammation'
+import { sumInflammation, inflammationSumText } from '../lib/inflammation'
 import { fmt } from '../lib/dates'
 import { readAppliedPlans } from '../lib/mealPlannerApply'
 import PlanMealModal from './PlanMealModal'
@@ -175,13 +177,20 @@ export default function WeekMenuBoard({ anchorDate, plannedByDate, settings, onC
     }
     return out
   }, [days, plannedByDate, mealSet])
-  const { ctx: glycemicCtx, loading: loadingGlycemic } = useGlycemicContext(
-    useMemo(() => Object.values(weekFoods).flat(), [weekFoods]), glycemicOn,
-  )
+  const allWeekFoods = useMemo(() => Object.values(weekFoods).flat(), [weekFoods])
+  const { ctx: glycemicCtx, loading: loadingGlycemic } = useGlycemicContext(allWeekFoods, glycemicOn)
   const glTextByDate = useMemo(() => {
     if (!glycemicOn || loadingGlycemic) return {}
     return Object.fromEntries(days.map(d => [d, glSumText(sumGl(weekFoods[d], glycemicCtx))]))
   }, [glycemicOn, loadingGlycemic, glycemicCtx, weekFoods, days])
+
+  // Note anti-inflammatoire prévue par jour (si activée dans le Profil).
+  const inflammationOn = !!settings?.inflammation?.enabled
+  const { ctx: inflammationCtx, loading: loadingInflammation } = useInflammationContext(allWeekFoods, inflammationOn)
+  const inflammationTextByDate = useMemo(() => {
+    if (!inflammationOn || loadingInflammation) return {}
+    return Object.fromEntries(days.map(d => [d, inflammationSumText(sumInflammation(weekFoods[d], inflammationCtx))]))
+  }, [inflammationOn, loadingInflammation, inflammationCtx, weekFoods, days])
 
   // Lignes de la semaine affichée qui appartiennent à un plan généré par le
   // planificateur (recurrence_group_id présent dans le stash).
@@ -368,6 +377,7 @@ export default function WeekMenuBoard({ anchorDate, plannedByDate, settings, onC
                 }}>
                   {Math.round(dayKcal)}{dayKcalTarget > 0 ? ` / ${dayKcalTarget}` : ''} kcal
                   {glTextByDate[dateStr] && <span style={{ color: 'var(--text-hint)' }}> · {glTextByDate[dateStr]}</span>}
+                  {inflammationTextByDate[dateStr] && <span style={{ color: 'var(--text-hint)' }}> · {inflammationTextByDate[dateStr]}</span>}
                 </span>
               )}
             </div>

@@ -19,7 +19,7 @@ import { getRecipeCategoryIcon, getRecipeCategoryColor } from '../lib/categoryIc
 import { todayStr } from '../lib/dates'
 import {
   DEFAULT_SORT, sortRecettes, describeSortField, isCustomSort,
-  filterByCategories, filterBySeasons, filterByTimeRanges, filterByGlLevels, filterByFodmapLevels, isCustomFilter, describeActiveFilters,
+  filterByCategories, filterBySeasons, filterByTimeRanges, filterByGlLevels, filterByFodmapLevels, filterByInflammationLevels, isCustomFilter, describeActiveFilters,
   PREP_TIME_RANGES, COOK_TIME_RANGES, REST_TIME_RANGES,
 } from '../lib/recipeSort'
 import { RECIPE_CATEGORIES, UNCATEGORIZED_LABEL } from '../lib/recipeCategories'
@@ -27,8 +27,11 @@ import { getSeasonIcon } from '../lib/seasons'
 import { getNutriBadge } from '../lib/nutriBadge'
 import MacroPillsRow from './MacroPillsRow'
 import { GlPill } from './GlycemicPanel'
+import { InflammationPill } from './InflammationPanel'
 import FodmapPill, { FODMAP_LEVEL_STYLE } from './FodmapPill'
 import { useGlycemicContext } from '../hooks/useGlycemic'
+import { useInflammationContext } from '../hooks/useInflammation'
+import { recipeInflammation, formatNote, INFLAMMATION_LEVEL_SHORT } from '../lib/inflammation'
 import { useRecipesFodmap } from '../hooks/useFodmapProfile'
 import { useSettings } from '../hooks/useSettings'
 import { sumGl, scaleGlRows, glSumText, glSumLevel, recipePortionGl } from '../lib/glycemic'
@@ -41,7 +44,8 @@ import EmptyState from './EmptyState'
 // glycemicCtx : contexte de useGlycemicContext, null si l'affichage de la charge
 // glycémique est désactivé (Profil > Glycémie) ou pas encore chargé.
 // fodmap : recipePortionFodmap de la recette, null si désactivé ou pas chargé.
-function RecipeCard({ recette, ingredients, prefs, glycemicCtx = null, fodmap = null, onOpen, onEdit, onDelete, onShare }) {
+// inflammation : recipeInflammation de la recette, idem.
+function RecipeCard({ recette, ingredients, prefs, glycemicCtx = null, fodmap = null, inflammation = null, onOpen, onEdit, onDelete, onShare }) {
   const [expanded, setExpanded] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const hasIngredients = ingredients && ingredients.length > 0
@@ -70,7 +74,8 @@ function RecipeCard({ recette, ingredients, prefs, glycemicCtx = null, fodmap = 
   )
   const glText = glSumText(glSum)
   const showFodmap = prefs.showFodmap && !!fodmap && fodmap.level !== 'unknown'
-  const anyChip = showCategories || showSeasons || showTime || showBadge || !!glText || showFodmap
+  const showInflammation = prefs.showInflammation && inflammation?.avg != null && inflammation.level !== 'unknown'
+  const anyChip = showCategories || showSeasons || showTime || showBadge || !!glText || showFodmap || showInflammation
 
   const chipStyle = { background: 'var(--gray-bg)', color: 'var(--text-muted)', borderRadius: 6, padding: '2px 8px', fontSize: 10.5, fontWeight: 600 }
 
@@ -168,6 +173,7 @@ function RecipeCard({ recette, ingredients, prefs, glycemicCtx = null, fodmap = 
                 {badge.emoji} {badge.label}
               </span>
             )}
+            {showInflammation && <InflammationPill small level={inflammation.level} text={`${INFLAMMATION_LEVEL_SHORT[inflammation.level]} · ${formatNote(inflammation.avg)}`} />}
             {glText && <GlPill small level={glSumLevel(glSum)} text={`${glText} /portion`} />}
             {showFodmap && <FodmapPill small level={fodmap.level} text={`FODMAP ${FODMAP_LEVEL_STYLE[fodmap.level].label.toLowerCase()}`} />}
           </div>
@@ -273,6 +279,12 @@ const RecipesSection = forwardRef(function RecipesSection({ active }, ref) {
   // Niveau FODMAP d'une portion (si activé dans le Profil) : cartes, tri, filtre.
   const fodmapOn = !!settings.fodmap?.enabled
   const fodmapById = useRecipesFodmap(recettes, ingredientsByRecette, fodmapOn && active)
+  // Note anti-inflammatoire de chaque recette (si activée) : cartes, tri, filtre.
+  const inflammationOn = !!settings.inflammation?.enabled
+  const { ctx: inflammationCtx, loading: loadingInflammation } = useInflammationContext(allIngredients, inflammationOn && active)
+  const inflammationById = useMemo(() => (inflammationOn && !loadingInflammation
+    ? Object.fromEntries(recettes.map(r => [r.id, recipeInflammation(ingredientsByRecette[r.id], inflammationCtx)]))
+    : null), [inflammationOn, loadingInflammation, inflammationCtx, recettes, ingredientsByRecette])
   // Renvoie true si la recette a bien été supprimée.
   const handleDeleteRecette = async (recette) => {
     if (!await confirm({ title: `Supprimer « ${recette.nom} » ?`, message: 'La recette et ses ingrédients seront supprimés. Tes journées déjà notées ne changent pas.' })) return false
@@ -321,7 +333,8 @@ const RecipesSection = forwardRef(function RecipesSection({ active }, ref) {
     timeFiltered = filterByTimeRanges(timeFiltered, 'temps_repos_min',       recipeSort.restRanges, REST_TIME_RANGES)
     timeFiltered = filterByGlLevels(timeFiltered, recipeSort.glLevels, glById)
     timeFiltered = filterByFodmapLevels(timeFiltered, recipeSort.fodmapLevels, fodmapById)
-    const sorted = sortRecettes(timeFiltered, recipeSort, glById, fodmapById)
+    timeFiltered = filterByInflammationLevels(timeFiltered, recipeSort.inflammationLevels, inflammationById)
+    const sorted = sortRecettes(timeFiltered, recipeSort, glById, fodmapById, inflammationById)
     const groups = []
     for (const cat of RECIPE_CATEGORIES) {
       if (recipeSort.categories.length > 0 && !recipeSort.categories.includes(cat)) continue
@@ -333,7 +346,7 @@ const RecipesSection = forwardRef(function RecipesSection({ active }, ref) {
       if (items.length > 0) groups.push({ key: UNCATEGORIZED_LABEL, items })
     }
     return groups
-  }, [filteredRecettes, recipeSort, glById, fodmapById])
+  }, [filteredRecettes, recipeSort, glById, fodmapById, inflammationById])
 
   const totalRecettesCount = groupedRecettes.reduce((s, g) => s + g.items.length, 0)
 
@@ -491,6 +504,7 @@ const RecipesSection = forwardRef(function RecipesSection({ active }, ref) {
                             prefs={displayPrefs}
                             glycemicCtx={glycemicCtx}
                             fodmap={fodmapById?.[r.id]}
+                            inflammation={inflammationById?.[r.id]}
                             onOpen={(rec) => setRecipeModal({ type: 'detail', recette: rec })}
                             onEdit={(rec) => setRecipeModal({ type: 'edit', recette: rec })}
                             onDelete={() => handleDeleteRecette(r)}
@@ -508,6 +522,7 @@ const RecipesSection = forwardRef(function RecipesSection({ active }, ref) {
                         prefs={displayPrefs}
                         glycemicCtx={glycemicCtx}
                         fodmap={fodmapById?.[r.id]}
+                        inflammation={inflammationById?.[r.id]}
                         onOpen={(rec) => setRecipeModal({ type: 'detail', recette: rec })}
                         onEdit={(rec) => setRecipeModal({ type: 'edit', recette: rec })}
                         onDelete={() => handleDeleteRecette(r)}
@@ -596,6 +611,7 @@ const RecipesSection = forwardRef(function RecipesSection({ active }, ref) {
           value={recipeSort}
           glycemicEnabled={glycemicOn}
           fodmapEnabled={fodmapOn}
+          inflammationEnabled={inflammationOn}
           onChange={setRecipeSort}
           onClose={() => setSortModalOpen(false)}
         />
@@ -607,6 +623,7 @@ const RecipesSection = forwardRef(function RecipesSection({ active }, ref) {
           value={displayPrefs}
           glycemicEnabled={glycemicOn}
           fodmapEnabled={fodmapOn}
+          inflammationEnabled={inflammationOn}
           onChange={updateDisplayPrefs}
           onClose={() => setDisplaySettingsOpen(false)}
         />

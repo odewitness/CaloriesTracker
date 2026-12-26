@@ -11,6 +11,9 @@ import { useBackButton } from '../hooks/useBackButton'
 import { useWakeLock } from '../hooks/useWakeLock'
 import { useSettings } from '../hooks/useSettings'
 import { useGlycemicContext } from '../hooks/useGlycemic'
+import { useInflammationContext } from '../hooks/useInflammation'
+import InflammationLine from './InflammationLine'
+import { RecipeRowsInflammation } from './InflammationPanel'
 import { sumGl, scaleGlRows, glSumText, glSumLevel, GL_LEVEL_LABEL } from '../lib/glycemic'
 import { sumIngredients, calcPer100g } from '../hooks/useRecipes'
 import { parseInstructionSteps, annotateInstructionSteps } from '../lib/recipeInstructions'
@@ -231,6 +234,9 @@ export default function RecipeDetailModal({ recette, ingredients, ingredientsLoa
     return { level, text: `${text}${label}`, hint: null }
   }, [glycemicOn, glycemicLoading, glycemicCtx, scaledIngredients, scale, portionsSouhaitees])
 
+  const inflammationOn = !!settings.inflammation?.enabled
+  const { ctx: inflammationCtx, loading: inflammationLoading } = useInflammationContext(ingredients, inflammationOn)
+
   const commitQtyOverride = (id, rawValue) => {
     setEditingQtyId(null)
     const val = parseFloat(String(rawValue).replace(',', '.'))
@@ -415,6 +421,7 @@ export default function RecipeDetailModal({ recette, ingredients, ingredientsLoa
                       <GlPill level={glycemic.level} text={glycemic.text} />
                     </div>
                   )}
+                  <InflammationLine rows={scaledIngredients} style={{ marginTop: 10 }} />
 
                   <div style={{ fontSize: 11, color: 'var(--text-hint)', marginTop: 10 }}>
                     Autres échelles : {Math.round(per100.energie_kcal)} kcal / 100 g · {Math.round(totaux.energie_kcal)} kcal le plat entier ({Math.round(poidsRef)} g)
@@ -609,6 +616,11 @@ export default function RecipeDetailModal({ recette, ingredients, ingredientsLoa
               {glycemicOn && !glycemicLoading && (
                 <div style={{ marginTop: 12 }}>
                   <RecipeRowsGlycemic rows={scaledIngredients} ctx={glycemicCtx} qtyG={displayQtyG} portionG={grammesParPortion} />
+                </div>
+              )}
+              {inflammationOn && !inflammationLoading && (
+                <div style={{ marginTop: 12 }}>
+                  <RecipeRowsInflammation rows={scaledIngredients} ctx={inflammationCtx} />
                 </div>
               )}
               {/* FODMAP à l'échelle affichée (si activé dans le Profil) */}

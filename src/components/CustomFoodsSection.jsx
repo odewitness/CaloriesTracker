@@ -22,6 +22,10 @@ import { usePushSubscription } from '../hooks/usePushSubscription'
 import { useSettings } from '../hooks/useSettings'
 import { forgetCustomFodmap } from '../hooks/useFodmapProfile'
 import { forgetCustomGi } from '../hooks/useGlycemic'
+import { forgetCustomGroup } from '../hooks/useInflammation'
+import { guessGroupFromName, foundLevel } from '../lib/inflammation'
+import { getInflammationGroup, inflammationGroupLabel, INFLAMMATION_GROUP_FAMILIES } from '../lib/inflammationData'
+import { InflammationPill } from './InflammationPanel'
 import { FODMAP_GROUPS } from '../lib/fodmap'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -139,6 +143,42 @@ function GlycemicIndexField({ value, onChange }) {
         Rarement écrit sur l’emballage. Si tu le connais (table de l’Université de Sydney, fiche
         du fabricant), note-le ici : il sert à calculer la charge glycémique. Laissé vide, l’app
         l’estime d’après le nom quand elle peut.
+      </div>
+    </div>
+  )
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// InflammationGroupField — groupe d'un aliment perso pour le score
+// anti-inflammatoire (aliments_custom.groupe_inflammation, voir
+// docs/score-anti-inflammatoire.md). Vide = deviné d'après le nom.
+// ─────────────────────────────────────────────────────────────────────────────
+function InflammationGroupField({ name, value, onChange }) {
+  const guessed = guessGroupFromName(name)
+  const level = foundLevel(value || guessed ? { group: getInflammationGroup(value || guessed) } : null)
+  return (
+    <div className="card" style={{ marginBottom: 12, padding: '13px 16px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div style={{ flex: 1, fontWeight: 600, fontSize: 14 }}>Inflammation</div>
+        <InflammationPill level={level ?? 'unknown'} text={level == null ? 'Non noté' : undefined} />
+      </div>
+      <select
+        className="input"
+        value={value}
+        onChange={e => onChange(e.target.value)}
+        aria-label="Groupe d'aliments pour le score anti-inflammatoire"
+        style={{ width: '100%', marginTop: 10 }}
+      >
+        <option value="">{guessed ? `D’après le nom : ${inflammationGroupLabel(guessed)}` : 'D’après le nom : non reconnu'}</option>
+        {INFLAMMATION_GROUP_FAMILIES.map(f => (
+          <optgroup key={f.label} label={f.label}>
+            {f.keys.map(k => <option key={k} value={k}>{inflammationGroupLabel(k)}</option>)}
+          </optgroup>
+        ))}
+      </select>
+      <div style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.5, marginTop: 8 }}>
+        L’étiquette de l’aliment est celle de son groupe. Choisis-le si l’app s’est trompée ou n’a pas
+        reconnu le nom.
       </div>
     </div>
   )
@@ -385,6 +425,7 @@ const CustomFoodsSection = forwardRef(function CustomFoodsSection({ active, onFo
   const { settings } = useSettings()
   const fodmapOn = !!settings.fodmap?.enabled
   const glycemicOn = !!settings.glycemie?.enabled
+  const inflammationOn = !!settings.inflammation?.enabled
 
   const [view,      setView]      = useState('list') // list | form
   const [aliments,  setAliments]  = useState([])
@@ -396,6 +437,7 @@ const CustomFoodsSection = forwardRef(function CustomFoodsSection({ active, onFo
   const [reminder,  setReminder]  = useState(null) // aliments_custom.rappel (compléments)
   const [fodmapOverride, setFodmapOverride] = useState({}) // aliments_custom.fodmap
   const [giText,    setGiText]    = useState('') // aliments_custom.ig
+  const [inflammationGroup, setInflammationGroup] = useState('') // aliments_custom.groupe_inflammation
   const [saving,    setSaving]    = useState(false)
 
   const { permission: pushPermission } = usePushSubscription()
@@ -570,6 +612,7 @@ const CustomFoodsSection = forwardRef(function CustomFoodsSection({ active, onFo
     setReminder(isComp ? (aliment.rappel || null) : null)
     setFodmapOverride(aliment.fodmap && typeof aliment.fodmap === 'object' ? aliment.fodmap : {})
     setGiText(aliment.ig != null ? String(aliment.ig) : '')
+    setInflammationGroup(aliment.groupe_inflammation || '')
 
     const scale = v => v == null ? '' : String(round(v * factor))
     setForm({
@@ -642,6 +685,7 @@ const CustomFoodsSection = forwardRef(function CustomFoodsSection({ active, onFo
       ...(fodmapOn && !isComplement ? { fodmap: Object.keys(fodmapOverride).length ? fodmapOverride : null } : {}),
       // Même règle pour l'IG (colonne ajoutée au Palier 3 du chantier glycémie).
       ...(glycemicOn && !isComplement ? { ig: parseGi(giText) } : {}),
+      ...(inflammationOn && !isComplement ? { groupe_inflammation: inflammationGroup || null } : {}),
     }
     if (payload.marque) await ensureMarque(payload.marque)
     const { error } = editingId
@@ -651,6 +695,7 @@ const CustomFoodsSection = forwardRef(function CustomFoodsSection({ active, onFo
     if (!error) {
       forgetCustomFodmap(editingId)
       forgetCustomGi(editingId)
+      forgetCustomGroup(editingId)
       toast(editingId ? '✓ Aliment modifié !' : '✓ Aliment sauvegardé !'); resetForm(); setView('list'); load()
     }
     else toast('Erreur lors de la sauvegarde')
@@ -793,6 +838,10 @@ const CustomFoodsSection = forwardRef(function CustomFoodsSection({ active, onFo
 
         {glycemicOn && !isComplement && (
           <GlycemicIndexField value={giText} onChange={setGiText} />
+        )}
+
+        {inflammationOn && !isComplement && (
+          <InflammationGroupField name={form.nom} value={inflammationGroup} onChange={setInflammationGroup} />
         )}
 
         {fodmapOn && !isComplement && (

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { X } from 'lucide-react'
 import { useBackButton } from '../hooks/useBackButton'
-import { SORT_FIELDS, GLYCEMIC_SORT_FIELD, GL_FILTER_LEVELS, FODMAP_SORT_FIELD, FODMAP_FILTER_LEVELS, SORT_BASES, PREP_TIME_RANGES, COOK_TIME_RANGES, REST_TIME_RANGES, describeSortField } from '../lib/recipeSort'
+import { SORT_FIELDS, GLYCEMIC_SORT_FIELD, GL_FILTER_LEVELS, FODMAP_SORT_FIELD, FODMAP_FILTER_LEVELS, INFLAMMATION_SORT_FIELD, INFLAMMATION_FILTER_LEVELS, SORT_BASES, PREP_TIME_RANGES, COOK_TIME_RANGES, REST_TIME_RANGES, describeSortField } from '../lib/recipeSort'
 import { RECIPE_CATEGORIES } from '../lib/recipeCategories'
 import { SEASONS, getSeasonIcon } from '../lib/seasons'
 import { getRecipeCategoryIcon } from '../lib/categoryIcons'
@@ -22,12 +22,14 @@ const DURATION_DIMENSIONS = [
 // glycemicEnabled — propose le tri et le filtre par charge glycémique (il faut
 // alors passer les CG des recettes à sortRecettes / filterByGlLevels).
 // fodmapEnabled — idem pour les FODMAP (sortRecettes / filterByFodmapLevels).
+// inflammationEnabled — idem pour le score anti-inflammatoire.
 // ─────────────────────────────────────────────────────────────────────────────
-export default function SortModal({ value, onChange, onClose, glycemicEnabled = false, fodmapEnabled = false }) {
+export default function SortModal({ value, onChange, onClose, glycemicEnabled = false, fodmapEnabled = false, inflammationEnabled = false }) {
   const sortFields = [
     ...SORT_FIELDS,
     ...(glycemicEnabled ? [GLYCEMIC_SORT_FIELD] : []),
     ...(fodmapEnabled ? [FODMAP_SORT_FIELD] : []),
+    ...(inflammationEnabled ? [INFLAMMATION_SORT_FIELD] : []),
   ]
   useBackButton(onClose)
   const [activeTab, setActiveTab] = useState('filtrer') // 'filtrer' | 'trier'
@@ -46,6 +48,7 @@ export default function SortModal({ value, onChange, onClose, glycemicEnabled = 
 
   const [glLevels, setGlLevels]             = useState(value.glLevels || [])
   const [fodmapLevels, setFodmapLevels]     = useState(value.fodmapLevels || [])
+  const [inflammationLevels, setInflammationLevels] = useState(value.inflammationLevels || [])
 
   // Si le critère secondaire devient identique au principal, on l'efface
   useEffect(() => { if (secondaryField === primaryField) setSecondaryField(null) }, [primaryField]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -62,7 +65,7 @@ export default function SortModal({ value, onChange, onClose, glycemicEnabled = 
   const rangeSetters = { prepRanges: setPrepRanges, cookRanges: setCookRanges, restRanges: setRestRanges }
   const rangeValues  = { prepRanges, cookRanges, restRanges }
 
-  const filterCount = categories.length + seasons.length + prepRanges.length + cookRanges.length + restRanges.length + glLevels.length + fodmapLevels.length
+  const filterCount = categories.length + seasons.length + prepRanges.length + cookRanges.length + restRanges.length + glLevels.length + fodmapLevels.length + inflammationLevels.length
   const sortIsCustom = primaryField !== 'nom' || primaryDir !== 'asc' || !!secondaryField || basis === 'portion'
 
   // Résumé des filtres + du tri actifs, chacun retirable d'un tap sans avoir
@@ -90,6 +93,11 @@ export default function SortModal({ value, onChange, onClose, glycemicEnabled = 
       id: `fodmap:${key}`,
       label: `FODMAP ${FODMAP_FILTER_LEVELS.find(l => l.key === key)?.label.toLowerCase() || ''}`,
       onRemove: () => toggleRange(setFodmapLevels)(key),
+    })),
+    ...inflammationLevels.map(key => ({
+      id: `inflammation:${key}`,
+      label: `Inflammation : ${INFLAMMATION_FILTER_LEVELS.find(l => l.key === key)?.label.toLowerCase() || ''}`,
+      onRemove: () => toggleRange(setInflammationLevels)(key),
     })),
     ...(primaryField !== 'nom' || primaryDir !== 'asc' ? [{
       id: 'sort-primary',
@@ -120,6 +128,7 @@ export default function SortModal({ value, onChange, onClose, glycemicEnabled = 
       restRanges,
       glLevels,
       fodmapLevels,
+      inflammationLevels,
     })
     onClose()
   }
@@ -132,6 +141,7 @@ export default function SortModal({ value, onChange, onClose, glycemicEnabled = 
     setPrepRanges([]); setCookRanges([]); setRestRanges([])
     setGlLevels([])
     setFodmapLevels([])
+    setInflammationLevels([])
   }
 
   const activeDim = DURATION_DIMENSIONS.find(d => d.key === activeDurationDim)
@@ -287,6 +297,26 @@ export default function SortModal({ value, onChange, onClose, glycemicEnabled = 
                       « Probablement faible » : rien au-dessus des seuils dans les données connues, mais il en manque pour au moins un ingrédient.
                     </div>
                   )}
+                </>
+              )}
+
+              {inflammationEnabled && (
+                <>
+                  <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '.5px', marginBottom: 9 }}>
+                    Inflammation
+                  </div>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 20 }}>
+                    {INFLAMMATION_FILTER_LEVELS.map(({ key, label }) => (
+                      <button
+                        key={key}
+                        onClick={() => toggleRange(setInflammationLevels)(key)}
+                        className="chip"
+                        style={inflammationLevels.includes(key) ? undefined : { background: 'var(--gray-bg)', color: 'var(--text-muted)' }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
                 </>
               )}
 

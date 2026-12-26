@@ -1,15 +1,15 @@
 import React from 'react'
 import { AlertTriangle, Check } from 'lucide-react'
-import { GL_CRITERIA, DEFAULT_GL, glMealMax, FODMAP_CRITERIA, HEALTH_MINERALS, NO_HEALTH, richAmount, formatAmount } from '../lib/plannerHealth'
+import { GL_CRITERIA, DEFAULT_GL, glMealMax, FODMAP_CRITERIA, INFLAMMATION_CRITERIA, DEFAULT_INFLAMMATION, HEALTH_MINERALS, NO_HEALTH, richAmount, formatAmount } from '../lib/plannerHealth'
 import { getRecipeCategoryIcon } from '../lib/categoryIcons'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // PlannerHealthSection — « Que des recettes… » : critères santé du planificateur
-// (charge glycémique, FODMAP, minéraux), cumulables. Chaque critère dit combien
+// (charge glycémique, FODMAP, inflammation, minéraux), cumulables. Chaque critère dit combien
 // de recettes passent, et le bas de la carte ce qu'il reste par catégorie, pour
 // voir l'effet avant de générer.
 //
-// Props : health ({ gl, fodmap, minerals }), onChange(health), countFor(health),
+// Props : health ({ gl, fodmap, inflammation, minerals }), onChange(health), countFor(health),
 // remaining ([{ categorie, count, wanted }]), fodmapFailed, mealCount (repas du plan)
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -69,7 +69,7 @@ function Choices({ options, value, onPick, countOf }) {
 
 export default function PlannerHealthSection({ health, onChange, countFor, remaining, fodmapFailed, mealCount }) {
   const set = (patch) => onChange({ ...health, ...patch })
-  const active = !!(health.gl || health.fodmap || health.minerals.length)
+  const active = !!(health.gl || health.fodmap || health.inflammation || health.minerals.length)
   const count = (patch) => countFor({ ...NO_HEALTH, ...patch })
   const glOptions = GL_CRITERIA.map(c => ({ ...c, hint: `${c.name} : ${glMealMax(c, mealCount)} au plus par repas, dessert compris. ${c.note}` }))
   const toggleMineral = (key) => set({
@@ -102,6 +102,15 @@ export default function PlannerHealthSection({ health, onChange, countFor, remai
         ) : (
           <Choices options={FODMAP_CRITERIA} value={health.fodmap} onPick={fodmap => set({ fodmap })} countOf={fodmap => count({ fodmap })} />
         )}
+      </CriterionRow>
+
+      <CriterionRow
+        on={!!health.inflammation}
+        title="Anti-inflammatoires"
+        text={plural(count({ inflammation: health.inflammation || DEFAULT_INFLAMMATION }))}
+        onToggle={() => set({ inflammation: health.inflammation ? null : DEFAULT_INFLAMMATION })}
+      >
+        <Choices options={INFLAMMATION_CRITERIA} value={health.inflammation} onPick={inflammation => set({ inflammation })} countOf={inflammation => count({ inflammation })} />
       </CriterionRow>
 
       <div style={{ borderTop: '1px solid var(--border)', padding: '11px 0 12px' }}>

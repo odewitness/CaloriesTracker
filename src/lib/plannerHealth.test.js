@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  NO_HEALTH, normalizeHealth, healthProfile, checkHealth, createHealthGuard,
+  NO_HEALTH, normalizeHealth, healthProfile, checkHealth, createHealthGuard, describeFailure,
   recettePortionRows, repasTypePortionRows, describeItemHealth,
 } from './plannerHealth'
 import { buildMealPlan, buildVivier } from './mealPlanner'
@@ -52,8 +52,36 @@ describe('critères santé', () => {
   })
 
   it('oublie les critères enregistrés qui n’existent pas', () => {
-    expect(normalizeHealth({ gl: 'x', minerals: ['fer', 'sel'] })).toEqual({ gl: null, fodmap: null, minerals: ['fer'] })
+    expect(normalizeHealth({ gl: 'x', minerals: ['fer', 'sel'] })).toEqual({ gl: null, fodmap: null, inflammation: null, minerals: ['fer'] })
     expect(normalizeHealth(undefined)).toEqual(NO_HEALTH)
+  })
+})
+
+describe('critère anti-inflammatoire', () => {
+  const row = (food_name, qty_g) => ({ food_name, food_source: 'off', qty_g, glucides: 0 })
+  const of = (...rows) => healthProfile(rows, { fodmapProfileOf: () => null })
+  const lentils = of(row('Lentilles', 150), row('Carotte', 100))
+  const pork = of(row('Saucisse', 150), row('Pâtes', 100))
+
+  it('garde les recettes assez bien notées et dit pourquoi les autres sont écartées', () => {
+    expect(checkHealth(lentils, health({ inflammation: 'anti2' }), 'Plat').ok).toBe(true)
+    const c = checkHealth(pork, health({ inflammation: 'neutral' }), 'Plat')
+    expect(c.failed).toEqual(['inflammation'])
+    expect(describeFailure(pork, 'inflammation', 'Plat')).toMatch(/trop bas/)
+  })
+
+  it('une recette mal connue ne passe pas', () => {
+    const p = of(row('Zzz', 300), row('Lentilles', 100))
+    expect(checkHealth(p, health({ inflammation: 'neutral' }), 'Plat').ok).toBe(false)
+    expect(describeFailure(p, 'inflammation', 'Plat')).toMatch(/incomplet/)
+  })
+
+  it('n’ajoute pas de favori pro-inflammatoire ni non classé, même sans autre critère', () => {
+    const at = (name) => { const p = of(row(name, 100)); return { per100: p, small: p } }
+    const g = guardFor(health({ inflammation: 'anti1' }), {}, { pomme: at('Pomme'), bonbon: at('Bonbons'), flou: at('Zzz') })
+    expect(g.addonCapG({ alim_code: 'pomme' }, null)).toBe(Infinity)
+    expect(g.addonCapG({ alim_code: 'bonbon' }, null)).toBe(0)
+    expect(g.addonCapG({ alim_code: 'flou' }, null)).toBe(0)
   })
 })
 

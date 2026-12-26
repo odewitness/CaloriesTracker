@@ -20,6 +20,9 @@ import StoolSection from '../components/StoolSection'
 import SleepSection from '../components/SleepSection'
 import SleepEntrySheet from '../components/SleepEntrySheet'
 import FodmapDayCard from '../components/FodmapDayCard'
+import InflammationDayCard from '../components/InflammationDayCard'
+import { useInflammationContext } from '../hooks/useInflammation'
+import { evaluateDayInflammation } from '../lib/inflammation'
 import GlycemicDayCard from '../components/GlycemicDayCard'
 import { evaluateDayGl } from '../lib/glycemic'
 import { useGlycemicContext } from '../hooks/useGlycemic'
@@ -350,6 +353,15 @@ const DaySlot = React.memo(function DaySlot({ date, active, onOpenModal, onOpenD
   const glycemic = useMemo(
     () => (glycemicEnabled ? evaluateDayGl(entries, MEALS, glycemicCtx) : null),
     [glycemicEnabled, entries, glycemicCtx],
+  )
+  // Score anti-inflammatoire par repas et du jour (Profil > Score
+  // anti-inflammatoire, docs/score-anti-inflammatoire.md).
+  const inflammationEnabled = !!settings.inflammation?.enabled
+  const { ctx: inflammationCtx } = useInflammationContext(entries, inflammationEnabled)
+  const { ctx: plannedInflammationCtx, loading: loadingPlannedInflammation } = useInflammationContext(plannedFoods, inflammationEnabled)
+  const inflammation = useMemo(
+    () => (inflammationEnabled ? evaluateDayInflammation(entries, MEALS, inflammationCtx) : null),
+    [inflammationEnabled, entries, inflammationCtx],
   )
 
   // Énergie d'activité du jour, DÉDOUBLONNÉE (Palier 10) : pas + séances, en
@@ -693,6 +705,8 @@ const DaySlot = React.memo(function DaySlot({ date, active, onOpenModal, onOpenD
             fodmap={fodmapMeals?.[m] ?? null}
             glycemic={glycemic?.meals[m] ?? null}
             plannedGlycemicCtx={glycemicEnabled && !loadingPlannedCtx ? plannedCtx : null}
+            inflammation={inflammation?.meals[m] ?? null}
+            plannedInflammationCtx={inflammationEnabled && !loadingPlannedInflammation ? plannedInflammationCtx : null}
           />
         ))}
       </div>
@@ -752,6 +766,15 @@ const DaySlot = React.memo(function DaySlot({ date, active, onOpenModal, onOpenD
     ) : null,
     glycemie: glycemicEnabled ? (
       <GlycemicDayCard glycemic={glycemic} mealOrder={MEALS} objectif={settings.glycemie?.objectif_cg ?? null} />
+    ) : null,
+    inflammation: inflammationEnabled ? (
+      <InflammationDayCard
+        inflammation={inflammation}
+        mealOrder={MEALS}
+        dateStr={dateStr}
+        excluded={excluded}
+        fodmap={fodmapEnabled}
+      />
     ) : null,
     fodmap: fodmapEnabled ? (
       <FodmapDayCard meals={fodmapMeals} mealOrder={MEALS} />

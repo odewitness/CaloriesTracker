@@ -356,7 +356,13 @@ create table if not exists settings (
   -- { enabled, objectif_cg } : affiche la charge glycémique ; objectif de CG
   -- journalière facultatif (Palier 2, null = aucun). Fusionné côté client
   -- avec GLYCEMIC_DEFAULTS (src/lib/glycemic.js). Défaut = désactivé (opt-in).
-  glycemie jsonb not null default '{"enabled":false,"objectif_cg":null}'::jsonb
+  glycemie jsonb not null default '{"enabled":false,"objectif_cg":null}'::jsonb,
+  -- Ajoutée le 2026-12-26 (score anti-inflammatoire — voir
+  -- supabase/sql/inflammation_settings_setup.sql et
+  -- docs/score-anti-inflammatoire.md). { enabled } : affiche étiquettes, notes
+  -- et score. Fusionné côté client avec INFLAMMATION_DEFAULTS
+  -- (src/lib/inflammation.js). Défaut = désactivé (opt-in).
+  inflammation jsonb not null default '{"enabled":false}'::jsonb
 );
 
 insert into settings (id) values (1) on conflict (id) do nothing;
@@ -455,7 +461,13 @@ create table if not exists aliments_custom (
   -- voir supabase/sql/glycemie_aliments_custom_setup.sql). IG saisi par
   -- l'utilisatrice, 1 à 110 ; null = non saisi (estimé d'après le nom).
   -- Lu par lookupGi (src/lib/glycemic.js).
-  ig smallint check (ig is null or (ig between 1 and 110))
+  ig smallint check (ig is null or (ig between 1 and 110)),
+  -- Ajoutée le 2026-12-26 (score anti-inflammatoire — voir
+  -- supabase/sql/inflammation_aliments_custom_setup.sql). Groupe d'aliments
+  -- choisi par l'utilisatrice (clé d'INFLAMMATION_GROUPS, avec variante
+  -- éventuelle : « cereales_completes:pain ») ; null = deviné d'après le nom.
+  -- Lu par lookupInflammationGroup (src/lib/inflammation.js).
+  groupe_inflammation text
 );
 
 -- 6. TABLE PROFILES (infos utilisateur, 1 ligne par compte auth)

@@ -13,6 +13,8 @@ import { useCycle } from '../hooks/useCycle'
 import { useSport } from '../hooks/useSport'
 import { useGlycemicContext } from '../hooks/useGlycemic'
 import { sumGl, glSumText } from '../lib/glycemic'
+import { useInflammationContext } from '../hooks/useInflammation'
+import { sumInflammation, inflammationSumText, formatNote, INFLAMMATION_LEVEL_LABEL } from '../lib/inflammation'
 import { useAuth } from '../lib/AuthContext'
 import { useToast } from '../lib/toast'
 import { usePlannedMealsForDate, deletePlannedMeal, deletePlannedMealSeries, markAsEaten } from '../hooks/usePlannedMeals'
@@ -61,6 +63,13 @@ export default function DayRecapPanel({ date, onPlannedChange, onExcludedChange,
   const glycemicCtx = glycemicOn && !loadingGlycemic ? ctx : null
   const glOf = (rows) => (glycemicCtx ? glSumText(sumGl(rows, glycemicCtx)) : null)
   const dayGl = glOf(foodEntries.filter(e => MEALS.includes(e.meal)))
+
+  // Score anti-inflammatoire, mêmes lignes (si activé).
+  const inflammationOn = !!settings.inflammation?.enabled
+  const { ctx: inflamCtx, loading: loadingInflammation } = useInflammationContext(glycemicFoods, inflammationOn)
+  const inflammationCtx = inflammationOn && !loadingInflammation ? inflamCtx : null
+  const inflammationOf = (rows) => (inflammationCtx ? sumInflammation(rows, inflammationCtx) : null)
+  const dayInflammation = inflammationOf(foodEntries.filter(e => MEALS.includes(e.meal)))
 
   const mealSummary = useMemo(() => MEALS
     .map(m => {
@@ -170,6 +179,7 @@ export default function DayRecapPanel({ date, onPlannedChange, onExcludedChange,
               key={r.id}
               repas={r}
               glycemicCtx={glycemicCtx}
+              inflammationCtx={inflammationCtx}
               onMarkEaten={handleMarkEaten}
               onDelete={handleDeletePlanifie}
               onDeleteSeries={handleDeleteSeries}
@@ -187,12 +197,16 @@ export default function DayRecapPanel({ date, onPlannedChange, onExcludedChange,
         ) : (
           <>
             {mealSummary.map(({ meal, count, kcal }) => {
-              const gl = glOf(foodEntries.filter(e => e.meal === meal))
+              const rows = foodEntries.filter(e => e.meal === meal)
+              const extras = [glOf(rows), inflammationSumText(inflammationOf(rows))].filter(Boolean)
               return (
-                <SummaryRow key={meal} label={meal} value={`${count} aliment${count > 1 ? 's' : ''} · ${Math.round(kcal)} kcal${gl ? ` · ${gl}` : ''}`} />
+                <SummaryRow key={meal} label={meal} value={`${count} aliment${count > 1 ? 's' : ''} · ${Math.round(kcal)} kcal${extras.map(x => ` · ${x}`).join('')}`} />
               )
             })}
             {dayGl && <SummaryRow label="Charge glycémique du jour" value={dayGl} />}
+            {dayInflammation?.avg != null && (
+              <SummaryRow label="Inflammation" value={`${INFLAMMATION_LEVEL_LABEL[dayInflammation.level]} · ${formatNote(dayInflammation.avg)}`} />
+            )}
             {supplementCount > 0 && (
               <SummaryRow label="Compléments" value={`${supplementCount} pris`} />
             )}

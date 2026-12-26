@@ -14,6 +14,7 @@ import MacroPreview from './MacroPreview'
 import NutrientPanel from './NutrientPanel'
 import FodmapPanel from './FodmapPanel'
 import GlycemicPanel from './GlycemicPanel'
+import InflammationPanel from './InflammationPanel'
 import AddToJournalSheet from './AddToJournalSheet'
 import Loader from './Loader'
 
@@ -330,6 +331,8 @@ export default function ExplorerFoodModal({ food, onClose, foods, gaps, onPickFo
             <NutrientPanel totals={live} hasEntries={true} defaultOpen={true} />
 
             <GlycemicPanel food={full} qty={qty} />
+
+            <InflammationPanel food={full} qty={qty} />
 
             <FodmapPanel food={full} qty={qty} />
 

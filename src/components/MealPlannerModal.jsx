@@ -12,6 +12,9 @@ import { deviationLevel, batchSummary, slotGroupKey, MACRO_STRICTNESS_LEVELS, MA
 import { useSettings } from '../hooks/useSettings'
 import { useGlycemicContext } from '../hooks/useGlycemic'
 import { sumGl, glSumText } from '../lib/glycemic'
+import { useInflammationContext } from '../hooks/useInflammation'
+import { sumInflammation, inflammationSumText } from '../lib/inflammation'
+import { InflammationPill } from './InflammationPanel'
 import { addDaysStr, planToPlannedRows, stashAppliedPlan, readAppliedPlans, removeAppliedPlan } from '../lib/mealPlannerApply'
 import { mondayOf } from '../lib/dates'
 import { SEASONS, getSeasonIcon } from '../lib/seasons'
@@ -902,6 +905,7 @@ function ItemHealth({ facts }) {
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, padding: '0 4px 4px' }}>
       {facts.map(f => f.kind === 'gl' ? <GlPill key={f.key} small level={f.level} text={f.text} />
         : f.kind === 'fodmap' ? <FodmapPill key={f.key} small level={f.level} text={`FODMAP : ${FODMAP_LEVEL_STYLE[f.level].label.toLowerCase()}`} />
+        : f.kind === 'inflammation' ? <InflammationPill key={f.key} small level={f.level} text={f.text} />
         : <span key={f.key} style={{ fontSize: 10, fontWeight: 600, padding: '1px 6px', borderRadius: 999, background: 'var(--blue-light)', color: 'var(--blue-dark)', whiteSpace: 'nowrap' }}>{f.text}</span>)}
     </div>
   )
@@ -928,21 +932,27 @@ function PreviewView({
     () => batchSummary(plan, { recettesById, templatesById }),
     [plan, recettesById, templatesById],
   )
-  // Charge glycémique de chaque jour du plan (si activée dans le Profil) : mêmes
+  // Charge glycémique et note anti-inflammatoire de chaque jour du plan (si
+  // activées dans le Profil) : mêmes
   // lignes que celles qui iront au calendrier.
   const { settings } = useSettings()
   const glycemicOn = !!settings.glycemie?.enabled
+  const inflammationOn = !!settings.inflammation?.enabled
   const dayFoods = useMemo(() => {
-    if (!glycemicOn) return []
+    if (!glycemicOn && !inflammationOn) return []
     return plan.days.map(day => planToPlannedRows({ days: [day] }, { startDateStr, recettesById, templatesById })
       .rows.flatMap(r => r.items))
-  }, [glycemicOn, plan, startDateStr, recettesById, templatesById])
-  const { ctx: glycemicCtx, loading: loadingGlycemic } = useGlycemicContext(
-    useMemo(() => dayFoods.flat(), [dayFoods]), glycemicOn,
-  )
+  }, [glycemicOn, inflammationOn, plan, startDateStr, recettesById, templatesById])
+  const allDayFoods = useMemo(() => dayFoods.flat(), [dayFoods])
+  const { ctx: glycemicCtx, loading: loadingGlycemic } = useGlycemicContext(allDayFoods, glycemicOn)
   const dayGlTexts = useMemo(
     () => (glycemicOn && !loadingGlycemic ? dayFoods.map(f => glSumText(sumGl(f, glycemicCtx))) : []),
     [glycemicOn, loadingGlycemic, glycemicCtx, dayFoods],
+  )
+  const { ctx: inflammationCtx, loading: loadingInflammation } = useInflammationContext(allDayFoods, inflammationOn)
+  const dayInflammationTexts = useMemo(
+    () => (inflammationOn && !loadingInflammation ? dayFoods.map(f => inflammationSumText(sumInflammation(f, inflammationCtx))) : []),
+    [inflammationOn, loadingInflammation, inflammationCtx, dayFoods],
   )
 
   // Regroupé par catégorie (plats / desserts / petits-déj…), dans l'ordre de
@@ -1048,7 +1058,9 @@ function PreviewView({
             >
               <span style={{ fontSize: 13, fontWeight: 700, textTransform: 'capitalize' }}>{dayChipLabel(startDateStr, di)}</span>
               <KcalPill kcal={day.totals.kcal} target={day.target.kcal} />
-              {dayGlTexts[di] && <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-hint)', whiteSpace: 'nowrap' }}>{dayGlTexts[di]}</span>}
+              {(dayGlTexts[di] || dayInflammationTexts[di]) && (
+                <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-hint)' }}>{[dayGlTexts[di], dayInflammationTexts[di]].filter(Boolean).join(' · ')}</span>
+              )}
               <ChevronDown size={13} style={{ color: 'var(--text-hint)', flexShrink: 0, transform: dayMacrosOpen ? 'rotate(180deg)' : 'none', transition: 'transform .15s' }} />
             </button>
             <button
