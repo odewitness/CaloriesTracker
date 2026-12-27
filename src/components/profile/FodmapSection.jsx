@@ -38,9 +38,8 @@ export default function FodmapSection({ fodmap, onPatch, onBack }) {
           t’indique jusqu’à combien de grammes l’aliment reste faible.
         </p>
         <p style={{ margin: '0 0 10px' }}>
-          Les aliments d’un même repas s’additionnent : sur la page du jour, chaque repas affiche
-          sa charge cumulée, les aliments modérés ou élevés portent une pastille, et une carte
-          « FODMAP » résume ta journée (tu peux la déplacer depuis Profil &gt; Page du jour).
+          Les aliments d’un même repas s’additionnent : sur la page du jour, une carte
+          « FODMAP » résume ta journée, repas par repas (tu peux la déplacer depuis Profil &gt; Page du jour).
         </p>
         <p style={{ margin: '0 0 10px' }}>
           Une recette est calculée à partir de ses ingrédients : sa carte montre ceux qui pèsent le

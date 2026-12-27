@@ -702,10 +702,7 @@ const DaySlot = React.memo(function DaySlot({ date, active, onOpenModal, onOpenD
             onAddFromTemplate={setTemplateAddMeal}
             onCreateTemplate={setTemplateCreateMeal}
             onCopyFromDay={setCopyFromDayMeal}
-            fodmap={fodmapMeals?.[m] ?? null}
-            glycemic={glycemic?.meals[m] ?? null}
             plannedGlycemicCtx={glycemicEnabled && !loadingPlannedCtx ? plannedCtx : null}
-            inflammation={inflammation?.meals[m] ?? null}
             plannedInflammationCtx={inflammationEnabled && !loadingPlannedInflammation ? plannedInflammationCtx : null}
           />
         ))}

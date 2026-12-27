@@ -32,7 +32,7 @@ export default function InflammationSection({ inflammation, onPatch, onBack }) {
 
       <div className="card" style={{ marginBottom: 12, padding: '14px 16px', fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.6 }}>
         <p style={{ margin: '0 0 10px' }}>
-          Chaque aliment porte l’étiquette de son groupe. Il n’existe pas de liste officielle : l’app
+          Chaque aliment a l’étiquette de son groupe, visible dans sa fiche. Il n’existe pas de liste officielle : l’app
           compare cinq sources, et plus elles sont d’accord, plus l’étiquette est tranchée.
         </p>
         <p style={{ margin: '0 0 10px' }}>

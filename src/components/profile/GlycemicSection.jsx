@@ -78,9 +78,8 @@ export default function GlycemicSection({ glycemie, onPatch, onBack }) {
           notes le plus souvent dans ton journal).
         </p>
         <p style={{ margin: '0 0 10px' }}>
-          Les CG des aliments d’un repas s’additionnent : chaque repas affiche la sienne, les aliments à
-          CG élevée portent une pastille, et une carte « Charge glycémique » résume ta journée (tu peux
-          la déplacer depuis Profil &gt; Page du jour). Si tu fixes un objectif, la carte montre une
+          Les CG des aliments d’un repas s’additionnent : sur la page du jour, une carte « Charge
+          glycémique » résume ta journée, repas par repas (tu peux la déplacer depuis Profil &gt; Page du jour). Si tu fixes un objectif, la carte montre une
           jauge qui passe à l’orange en approchant et au rouge au-delà. Repères pour une journée :
           faible sous 80, modérée de 80 à 120, élevée au-delà.
         </p>

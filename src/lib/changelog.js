@@ -8,6 +8,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-27',
+    title: 'Une page du jour plus lisible',
+    description: "Les étiquettes FODMAP, charge glycémique et anti-inflammatoire ne s'affichent plus à côté de tes aliments ni sous le nom de tes repas : les noms ont toute la place. Touche un aliment pour voir ses infos, et retrouve le détail de chaque repas dans les cartes de la page du jour.",
+  },
+  {
+    date: '2026-12-27',
     title: 'Filtre tes recettes par livre ou par site',
     description: "Dans tes recettes, ouvre « Trier & filtrer » : une nouvelle partie « Source » te propose les livres et les sites que tu as déjà notés, avec une barre de recherche. Tu peux en cocher plusieurs, ou choisir « Sans source » pour retrouver les recettes à compléter. Le filtre marche aussi quand tu choisis des recettes pour ta fournée.",
   },

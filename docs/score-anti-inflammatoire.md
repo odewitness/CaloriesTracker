@@ -52,7 +52,8 @@ dire quand l'affichage FODMAP est activé (`fodmap` de chaque critère).
 ## Où ça s'affiche
 
 Réglage : `settings.inflammation.enabled` (désactivé par défaut, par compte).
-Page du jour (carte, repas, aliments, repas prévus), récap du jour, Historique
+Page du jour (carte et repas prévus ; retiré des repas et des aliments le
+2026-12-27, trop chargé), récap du jour, Historique
 (Résumé et Nutrition), fiches d'aliments, explorateur (étiquette, filtre),
 recettes (carte, fiche, tri, filtre), repas types, partages, menu de la semaine,
 planificateur (critère santé), aliments perso (choix du groupe).
