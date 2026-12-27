@@ -19,11 +19,12 @@ import { getRecipeCategoryIcon, getRecipeCategoryColor } from '../lib/categoryIc
 import { todayStr } from '../lib/dates'
 import {
   DEFAULT_SORT, sortRecettes, describeSortField, isCustomSort,
-  filterByCategories, filterBySeasons, filterByTimeRanges, filterByGlLevels, filterByFodmapLevels, filterByInflammationLevels, isCustomFilter, describeActiveFilters,
+  filterByCategories, filterBySeasons, filterBySources, filterByTimeRanges, filterByGlLevels, filterByFodmapLevels, filterByInflammationLevels, isCustomFilter, describeActiveFilters,
   PREP_TIME_RANGES, COOK_TIME_RANGES, REST_TIME_RANGES,
 } from '../lib/recipeSort'
 import { RECIPE_CATEGORIES, UNCATEGORIZED_LABEL } from '../lib/recipeCategories'
 import { getSeasonIcon } from '../lib/seasons'
+import { listRecipeSources } from '../lib/recipeSources'
 import { getNutriBadge } from '../lib/nutriBadge'
 import MacroPillsRow from './MacroPillsRow'
 import { GlPill } from './GlycemicPanel'
@@ -318,6 +319,9 @@ const RecipesSection = forwardRef(function RecipesSection({ active }, ref) {
   const [recipeSort, setRecipeSort] = useState(DEFAULT_SORT)
   const [sortModalOpen, setSortModalOpen] = useState(false)
 
+  // Livres et sites déjà utilisés dans les recettes, proposés dans le filtre.
+  const recipeSources = useMemo(() => listRecipeSources(recettes), [recettes])
+
   const recipeSortActive   = isCustomSort(recipeSort)
   const recipeFilterActive = isCustomFilter(recipeSort)
 
@@ -328,6 +332,7 @@ const RecipesSection = forwardRef(function RecipesSection({ active }, ref) {
   const groupedRecettes = useMemo(() => {
     let timeFiltered = filterByCategories(filteredRecettes, recipeSort.categories)
     timeFiltered = filterBySeasons(timeFiltered, recipeSort.saisons)
+    timeFiltered = filterBySources(timeFiltered, recipeSort.sources)
     timeFiltered = filterByTimeRanges(timeFiltered, 'temps_preparation_min', recipeSort.prepRanges, PREP_TIME_RANGES)
     timeFiltered = filterByTimeRanges(timeFiltered, 'temps_cuisson_min',     recipeSort.cookRanges, COOK_TIME_RANGES)
     timeFiltered = filterByTimeRanges(timeFiltered, 'temps_repos_min',       recipeSort.restRanges, REST_TIME_RANGES)
@@ -455,7 +460,7 @@ const RecipesSection = forwardRef(function RecipesSection({ active }, ref) {
 
           {(recipeSortActive || recipeFilterActive) && (
             <div style={{ fontSize: 11, color: 'var(--text-hint)', marginBottom: 10 }}>
-              {recipeFilterActive && `Filtré par ${describeActiveFilters(recipeSort).join(', ')}`}
+              {recipeFilterActive && `Filtré par ${describeActiveFilters(recipeSort, recipeSources).join(', ')}`}
               {recipeFilterActive && recipeSortActive && ' · '}
               {recipeSortActive && `Trié par ${describeSortField(recipeSort.primary, recipeSort.basis)}${recipeSort.secondary ? `, puis ${describeSortField(recipeSort.secondary, recipeSort.basis)}` : ''}`}
             </div>
@@ -609,6 +614,7 @@ const RecipesSection = forwardRef(function RecipesSection({ active }, ref) {
       {sortModalOpen && (
         <SortModal
           value={recipeSort}
+          sources={recipeSources}
           glycemicEnabled={glycemicOn}
           fodmapEnabled={fodmapOn}
           inflammationEnabled={inflammationOn}

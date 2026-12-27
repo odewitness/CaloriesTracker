@@ -7,6 +7,11 @@
 // push".
 export const CHANGELOG = [
   {
+    date: '2026-12-27',
+    title: 'Filtre tes recettes par livre ou par site',
+    description: "Dans tes recettes, ouvre « Trier & filtrer » : une nouvelle partie « Source » te propose les livres et les sites que tu as déjà notés, avec une barre de recherche. Tu peux en cocher plusieurs, ou choisir « Sans source » pour retrouver les recettes à compléter. Le filtre marche aussi quand tu choisis des recettes pour ta fournée.",
+  },
+  {
     date: '2026-12-26',
     title: 'Un score anti-inflammatoire dans toute l’app',
     description: "Active-le dans Profil > Score anti-inflammatoire. Chaque aliment reçoit une étiquette, d'anti-inflammatoire à pro-inflammatoire, et tes recettes, repas et journées une note sur 10. Tu as aussi un score sur 100 pour tes 7 derniers jours, avec deux idées pour le faire monter, et son évolution dans l'Historique. Tu peux trier et filtrer tes recettes, filtrer l'explorateur, et demander au planificateur des recettes anti-inflammatoires. C'est un repère, pas un conseil médical.",

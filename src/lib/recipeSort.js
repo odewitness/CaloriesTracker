@@ -6,6 +6,7 @@
 // components/RecipesSection.jsx.
 // ─────────────────────────────────────────────────────────────────────────────
 import { LEVEL_RANK } from './fodmap'
+import { describeSource, NO_SOURCE_KEY } from './recipeSources'
 
 export const SORT_FIELDS = [
   { key: 'nom',       label: 'Nom',       ascLabel: 'A → Z',         descLabel: 'Z → A' },
@@ -34,7 +35,7 @@ export const SORT_BASES = [
 
 export const DEFAULT_SORT = {
   primary: { field: 'nom', dir: 'asc' }, secondary: null, basis: 'per100g',
-  categories: [], saisons: [], prepRanges: [], cookRanges: [], restRanges: [], glLevels: [], fodmapLevels: [], inflammationLevels: [],
+  categories: [], saisons: [], sources: [], prepRanges: [], cookRanges: [], restRanges: [], glLevels: [], fodmapLevels: [], inflammationLevels: [],
 }
 
 // Une recette matche le filtre si elle a au moins une des catégories
@@ -46,6 +47,9 @@ export function filterByCategories(list, categories) {
 
 // Re-export : filtre par saison(s), même sémantique que filterByCategories.
 export { filterBySeasons } from './seasons'
+
+// Re-export : filtre par source (livre, site), voir recipeSources.js.
+export { filterBySources } from './recipeSources'
 
 // ── Filtres par durée (préparation / cuisson / repos) ──────────────────────
 // Tranches prédéfinies, affichées comme des puces à cocher (même logique
@@ -219,13 +223,17 @@ export function isCustomSort(sort) {
 }
 
 export function isCustomFilter(sort) {
-  return [sort.categories, sort.saisons, sort.prepRanges, sort.cookRanges, sort.restRanges, sort.glLevels, sort.fodmapLevels, sort.inflammationLevels].some(a => a && a.length > 0)
+  return [sort.categories, sort.saisons, sort.sources, sort.prepRanges, sort.cookRanges, sort.restRanges, sort.glLevels, sort.fodmapLevels, sort.inflammationLevels].some(a => a && a.length > 0)
 }
 
-// Libellés lisibles de tous les filtres actifs (catégories + saisons +
+// Libellés lisibles de tous les filtres actifs (catégories + saisons + sources +
 // tranches de durée), pour l'affichage "Filtré par ..." de RecipesSection.
-export function describeActiveFilters(sort) {
+// `sources` : listRecipeSources(recettes), pour le nom exact des sources cochées.
+export function describeActiveFilters(sort, sources = []) {
   const labels = [...(sort.categories || []), ...(sort.saisons || [])]
+  for (const key of sort.sources || []) {
+    labels.push(key === NO_SOURCE_KEY ? 'sans source' : describeSource(key, sources))
+  }
   for (const [selected, ranges] of [
     [sort.prepRanges, PREP_TIME_RANGES],
     [sort.cookRanges, COOK_TIME_RANGES],

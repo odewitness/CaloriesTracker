@@ -6,6 +6,7 @@ import { getNutriBadge } from '../lib/nutriBadge'
 import { getRecipeCategoryIcon, getRecipeCategoryColor } from '../lib/categoryIcons'
 import { RECIPE_CATEGORIES, UNCATEGORIZED_LABEL } from '../lib/recipeCategories'
 import { getSeasonIcon } from '../lib/seasons'
+import { listRecipeSources } from '../lib/recipeSources'
 import * as recipeSortLib from '../lib/recipeSort'
 import * as templateSortLib from '../lib/mealTemplateSort'
 import SortModal from './SortModal'
@@ -145,6 +146,9 @@ export default function BatchSourcePicker({ recettes, ingredientsByRecette, repa
   const availableRecettes = useMemo(() => recettes.filter(r => !excludeKeys.has(keyOf('recette', r.id))), [recettes, excludeKeys])
   const availableTemplates = useMemo(() => repasTypes.filter(t => !excludeKeys.has(keyOf('repas_type', t.id))), [repasTypes, excludeKeys])
 
+  // Livres et sites des recettes proposées, pour le filtre par source.
+  const recipeSources = useMemo(() => listRecipeSources(availableRecettes), [availableRecettes])
+
   const groups = useMemo(() => {
     const q = normalize(search.trim())
     let list = isRecipeTab ? availableRecettes : availableTemplates
@@ -157,6 +161,7 @@ export default function BatchSourcePicker({ recettes, ingredientsByRecette, repa
     }
     list = lib.filterBySeasons(lib.filterByCategories(list, sort.categories), sort.saisons)
     if (isRecipeTab) {
+      list = recipeSortLib.filterBySources(list, sort.sources)
       list = recipeSortLib.filterByTimeRanges(list, 'temps_preparation_min', sort.prepRanges, recipeSortLib.PREP_TIME_RANGES)
       list = recipeSortLib.filterByTimeRanges(list, 'temps_cuisson_min', sort.cookRanges, recipeSortLib.COOK_TIME_RANGES)
       list = recipeSortLib.filterByTimeRanges(list, 'temps_repos_min', sort.restRanges, recipeSortLib.REST_TIME_RANGES)
@@ -271,7 +276,7 @@ export default function BatchSourcePicker({ recettes, ingredientsByRecette, repa
 
           {(sortActive || filterActive) && (
             <div style={{ fontSize: 11, color: 'var(--text-hint)', marginBottom: 10 }}>
-              {filterActive && `Filtré par ${lib.describeActiveFilters(sort).join(', ')}`}
+              {filterActive && `Filtré par ${lib.describeActiveFilters(sort, recipeSources).join(', ')}`}
               {filterActive && sortActive && ' · '}
               {sortActive && `Trié par ${lib.describeSortField(sort.primary, sort.basis)}${sort.secondary ? `, puis ${lib.describeSortField(sort.secondary, sort.basis)}` : ''}`}
             </div>
@@ -345,7 +350,7 @@ export default function BatchSourcePicker({ recettes, ingredientsByRecette, repa
       </div>
 
       {sortOpen && (isRecipeTab ? (
-        <SortModal value={recipeSort} onChange={setRecipeSort} onClose={() => setSortOpen(false)} />
+        <SortModal value={recipeSort} sources={recipeSources} onChange={setRecipeSort} onClose={() => setSortOpen(false)} />
       ) : (
         <MealTemplateSortModal value={templateSort} onChange={setTemplateSort} onClose={() => setSortOpen(false)} />
       ))}

@@ -5,7 +5,9 @@ import { SORT_FIELDS, GLYCEMIC_SORT_FIELD, GL_FILTER_LEVELS, FODMAP_SORT_FIELD, 
 import { RECIPE_CATEGORIES } from '../lib/recipeCategories'
 import { SEASONS, getSeasonIcon } from '../lib/seasons'
 import { getRecipeCategoryIcon } from '../lib/categoryIcons'
+import { describeSource, sourceIcon } from '../lib/recipeSources'
 import FieldPicker from './FieldPicker'
+import SourceFilter from './SourceFilter'
 
 // Les 3 groupes de durée (prépa/cuisson/repos) partagent un seul sélecteur :
 // une dimension active à la fois, une seule rangée de puces affichée.
@@ -23,8 +25,10 @@ const DURATION_DIMENSIONS = [
 // alors passer les CG des recettes à sortRecettes / filterByGlLevels).
 // fodmapEnabled — idem pour les FODMAP (sortRecettes / filterByFodmapLevels).
 // inflammationEnabled — idem pour le score anti-inflammatoire.
+// sources — listRecipeSources(recettes) : propose le filtre par source (livre,
+// site) dès qu'au moins une recette en a une.
 // ─────────────────────────────────────────────────────────────────────────────
-export default function SortModal({ value, onChange, onClose, glycemicEnabled = false, fodmapEnabled = false, inflammationEnabled = false }) {
+export default function SortModal({ value, onChange, onClose, glycemicEnabled = false, fodmapEnabled = false, inflammationEnabled = false, sources = [] }) {
   const sortFields = [
     ...SORT_FIELDS,
     ...(glycemicEnabled ? [GLYCEMIC_SORT_FIELD] : []),
@@ -42,6 +46,7 @@ export default function SortModal({ value, onChange, onClose, glycemicEnabled = 
   const [basis, setBasis]                   = useState(value.basis || 'per100g')
   const [categories, setCategories]         = useState(value.categories || [])
   const [seasons, setSeasons]               = useState(value.saisons || [])
+  const [selectedSources, setSelectedSources] = useState(value.sources || [])
   const [prepRanges, setPrepRanges]         = useState(value.prepRanges || [])
   const [cookRanges, setCookRanges]         = useState(value.cookRanges || [])
   const [restRanges, setRestRanges]         = useState(value.restRanges || [])
@@ -65,7 +70,7 @@ export default function SortModal({ value, onChange, onClose, glycemicEnabled = 
   const rangeSetters = { prepRanges: setPrepRanges, cookRanges: setCookRanges, restRanges: setRestRanges }
   const rangeValues  = { prepRanges, cookRanges, restRanges }
 
-  const filterCount = categories.length + seasons.length + prepRanges.length + cookRanges.length + restRanges.length + glLevels.length + fodmapLevels.length + inflammationLevels.length
+  const filterCount = categories.length + seasons.length + selectedSources.length + prepRanges.length + cookRanges.length + restRanges.length + glLevels.length + fodmapLevels.length + inflammationLevels.length
   const sortIsCustom = primaryField !== 'nom' || primaryDir !== 'asc' || !!secondaryField || basis === 'portion'
 
   // Résumé des filtres + du tri actifs, chacun retirable d'un tap sans avoir
@@ -76,6 +81,9 @@ export default function SortModal({ value, onChange, onClose, glycemicEnabled = 
     })),
     ...seasons.map(s => ({
       id: `season:${s}`, label: `${getSeasonIcon(s)} ${s}`, onRemove: () => toggleSeason(s),
+    })),
+    ...selectedSources.map(key => ({
+      id: `source:${key}`, label: `${sourceIcon(key)} ${describeSource(key, sources)}`, onRemove: () => toggleRange(setSelectedSources)(key),
     })),
     ...DURATION_DIMENSIONS.flatMap(dim =>
       rangeValues[dim.setter].map(key => ({
@@ -123,6 +131,7 @@ export default function SortModal({ value, onChange, onClose, glycemicEnabled = 
       basis,
       categories,
       saisons: seasons,
+      sources: selectedSources,
       prepRanges,
       cookRanges,
       restRanges,
@@ -137,7 +146,7 @@ export default function SortModal({ value, onChange, onClose, glycemicEnabled = 
     setPrimaryField('nom'); setPrimaryDir('asc')
     setSecondaryField(null); setSecondaryDir('desc')
     setBasis('per100g')
-    setCategories([]); setSeasons([])
+    setCategories([]); setSeasons([]); setSelectedSources([])
     setPrepRanges([]); setCookRanges([]); setRestRanges([])
     setGlLevels([])
     setFodmapLevels([])
@@ -167,10 +176,10 @@ export default function SortModal({ value, onChange, onClose, glycemicEnabled = 
                   key={chip.id}
                   onClick={chip.onRemove}
                   className="chip"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5, paddingRight: 8 }}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5, paddingRight: 8, maxWidth: '100%' }}
                 >
-                  {chip.label}
-                  <X size={12} />
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{chip.label}</span>
+                  <X size={12} style={{ flexShrink: 0 }} />
                 </button>
               ))}
             </div>
@@ -249,6 +258,15 @@ export default function SortModal({ value, onChange, onClose, glycemicEnabled = 
                   </button>
                 ))}
               </div>
+
+              {sources.some(s => s.type !== 'none') && (
+                <>
+                  <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '.5px', marginBottom: 9 }}>
+                    Source
+                  </div>
+                  <SourceFilter sources={sources} selected={selectedSources} onToggle={toggleRange(setSelectedSources)} />
+                </>
+              )}
 
               {glycemicEnabled && (
                 <>
