@@ -20,6 +20,7 @@ import StoolSection from '../components/StoolSection'
 import SleepSection from '../components/SleepSection'
 import SleepEntrySheet from '../components/SleepEntrySheet'
 import FodmapDayCard from '../components/FodmapDayCard'
+import SnackCard, { useSnackState } from '../components/SnackCard'
 import InflammationDayCard from '../components/InflammationDayCard'
 import { useInflammationContext } from '../hooks/useInflammation'
 import { evaluateDayInflammation } from '../lib/inflammation'
@@ -610,6 +611,7 @@ const DaySlot = React.memo(function DaySlot({ date, active, onOpenModal, onOpenD
   }
 
   const sectionsOrder = normalizeTodaySectionsOrder(settings.ordre_sections_jour)
+  const [{ hidden: snackHidden }] = useSnackState()
 
   // Blocs de contenu de la page du jour, rendus dans l'ordre choisi par
   // l'utilisatrice (Profil > Page du jour, persisté dans
@@ -664,6 +666,15 @@ const DaySlot = React.memo(function DaySlot({ date, active, onOpenModal, onOpenD
         remainingKcal={remainingKcal}
         onAddEntry={handleAdd}
         fodmapEnabled={fodmapEnabled}
+      />
+    ) : null,
+    creux: isToday && !snackHidden ? (
+      <SnackCard
+        dateStr={dateStr}
+        favorites={favorites}
+        fodmapEnabled={fodmapEnabled}
+        onAddEntry={handleAdd}
+        onAddWater={handleWaterQuickAdd}
       />
     ) : null,
     repas: (

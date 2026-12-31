@@ -5,13 +5,14 @@
 // Seuls ces blocs de contenu sont réordonnables. La barre de raccourcis et la
 // pastille de phase du cycle restent fixées en haut.
 
-export const TODAY_SECTION_KEYS = ['phase', 'bilan', 'nutriments', 'manques', 'repas', 'glycemie', 'inflammation', 'fodmap', 'sommeil', 'sport', 'complements', 'eau', 'transit']
+export const TODAY_SECTION_KEYS = ['phase', 'bilan', 'nutriments', 'manques', 'creux', 'repas', 'glycemie', 'inflammation', 'fodmap', 'sommeil', 'sport', 'complements', 'eau', 'transit']
 
 export const TODAY_SECTION_LABELS = {
   phase: 'Phase du cycle',
   bilan: 'Bilan calorique',
   nutriments: 'Détail des nutriments',
   manques: 'À combler aujourd\'hui',
+  creux: 'J\'ai un petit creux',
   repas: 'Repas du jour',
   glycemie: 'Charge glycémique',
   inflammation: 'Score anti-inflammatoire',
