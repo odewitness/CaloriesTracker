@@ -288,8 +288,8 @@ export default function CycleSection({ cycle, onPatch, onOpenInfo, onBack }) {
           <div style={{ fontSize: 11.5, color: 'var(--text-hint)', lineHeight: 1.5, marginBottom: 16 }}>
             Uniquement pendant la phase lutéale, ton objectif de calories du jour
             est relevé de ce montant (les macros ne changent pas). Base
-            scientifique modeste : environ +150 kcal/j observés en moyenne, sur
-            des études hétérogènes. Désactivé, rien ne bouge.
+            scientifique modeste : la dépense au repos monte d'environ 30 à
+            120 kcal par jour, selon des études hétérogènes. Désactivé, rien ne bouge.
           </div>
 
           {/* Réglages fins */}

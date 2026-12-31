@@ -20,6 +20,62 @@ export function getNutrientStatus(val, ref, lss, limite) {
   return 'low'
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// getLimitValue — la part de l'apport à comparer à la limite de sécurité.
+// Pour la plupart des nutriments c'est le total ; pour ceux qui ont un
+// `lssScope`, la limite ne vise qu'une forme ou qu'une origine :
+//   'supplement' → la part des compléments (magnésium)
+//   'retinol'    → le rétinol, sans le bêta-carotène des végétaux
+//   'folic_acid' → l'acide folique ajouté, sans les folates des aliments
+// Un complément est souvent saisi sans le détail de la forme : sa vitamine A
+// (hors bêta-carotène connu) compte alors comme rétinol, sa B9 comme acide
+// folique. `supp` (optionnel) = part des compléments dans `totals`.
+// ─────────────────────────────────────────────────────────────────────────────
+const BETA_CAROTENE_PER_RE = 6 // 6 µg de bêta-carotène = 1 µg d'équivalent rétinol
+
+const sumFieldKeys = (field, obj) =>
+  (field.sumKeys || [field.key]).reduce((s, k) => s + (obj?.[k] || 0), 0)
+
+export function getLimitValue(field, totals, supp) {
+  const n = (obj, key) => obj?.[key] || 0
+  switch (field.lssScope) {
+    case 'supplement':
+      return n(supp, field.key)
+    case 'retinol': {
+      const suppGuess = n(supp, 'vit_a') - n(supp, 'beta_carotene') / BETA_CAROTENE_PER_RE
+      return Math.max(0, n(totals, 'retinol') - n(supp, 'retinol')) + Math.max(n(supp, 'retinol'), suppGuess)
+    }
+    case 'folic_acid':
+      return Math.max(0, n(totals, 'acide_folique') - n(supp, 'acide_folique'))
+        + Math.max(n(supp, 'acide_folique'), n(supp, 'folates'))
+    default:
+      return sumFieldKeys(field, totals)
+  }
+}
+
+// Statut d'un champ en tenant compte de la portée de sa limite de sécurité.
+export function getFieldStatus(field, totals, supp) {
+  const val = sumFieldKeys(field, totals)
+  if (field.lssScope && field.lss !== null) {
+    if (getLimitValue(field, totals, supp) >= field.lss) return 'excess'
+    return getNutrientStatus(val, field.ref, null, field.limite)
+  }
+  return getNutrientStatus(val, field.ref, field.lss, field.limite)
+}
+
+const LIMIT_SCOPE_NOTE = {
+  supplement: 'pour les compléments seulement, le magnésium des aliments ne compte pas',
+  retinol: 'pour le rétinol (foie, compléments), le bêta-carotène des végétaux ne compte pas',
+  folic_acid: 'pour l’acide folique ajouté (compléments, produits enrichis), les folates des aliments ne comptent pas',
+}
+
+// Phrase affichée sous le titre du détail d'un nutriment. null si pas de limite.
+export function limitNote(field) {
+  if (!field.lss || field.limite) return null
+  const scope = LIMIT_SCOPE_NOTE[field.lssScope]
+  return `Limite de sécurité : ${field.lss} ${field.unit} par jour${scope ? `, ${scope}` : ''}.`
+}
+
 export const NUTRIENT_STATUS_COLOR = {
   excess: 'var(--coral)',
   ok:     '#1D9E75',

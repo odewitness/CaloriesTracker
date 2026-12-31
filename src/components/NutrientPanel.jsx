@@ -1,8 +1,12 @@
-import React, { useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { VITAMIN_FIELDS, MINERAL_FIELDS, SUGAR_FIELDS, FAT_FIELDS, SUCRES_ANSES_REF, KCAL_PER_G_LIPIDES, LIPIDES_AE_TARGET, AGS_AE_MAX } from '../lib/nutrients'
-import { getNutrientStatus as getStatus, NUTRIENT_STATUS_COLOR as STATUS_COLOR } from '../lib/nutrientStatus'
+import { getFieldStatus, limitNote, NUTRIENT_STATUS_COLOR as STATUS_COLOR } from '../lib/nutrientStatus'
 import NutrientBreakdownModal from './NutrientBreakdownModal'
+
+const SUPPLEMENT_MEAL = 'Compléments'
+// Champs dont la limite de sécurité dépend de la part des compléments.
+const LIMIT_KEYS = ['magnesium', 'vit_a', 'retinol', 'beta_carotene', 'folates', 'acide_folique']
 
 const TABS = [
   { key: 'vitamines', label: 'Vitamines' },
@@ -20,7 +24,7 @@ function fmtVal(val, unit) {
 // `suppTotals` (optionnel) : part de `totals` apportée par des compléments
 // (meal='Compléments'). Fournie → la barre se scinde en deux segments
 // alimentation / complément (violet). Absente → rendu mono-couleur inchangé.
-function GaugeRow({ v, totals, suppTotals, hasEntries, onClick, highlight }) {
+function GaugeRow({ v, totals, suppTotals, limitSupp, hasEntries, onClick, highlight }) {
   const keys = v.sumKeys || [v.key]
   const val = keys.reduce((s, k) => s + (totals[k] ?? 0), 0)
   const suppVal = suppTotals ? keys.reduce((s, k) => s + (suppTotals[k] ?? 0), 0) : 0
@@ -32,17 +36,19 @@ function GaugeRow({ v, totals, suppTotals, hasEntries, onClick, highlight }) {
   const pct = Math.round((val / v.ref) * 100)
   const barPct = Math.min(100, pct)
 
-  const lssMarkerPct = v.lss !== null
+  // Limite partielle (compléments, rétinol…) : pas de repère sur la barre, qui
+  // montre l'apport total et n'est donc pas à la même échelle.
+  const lssMarkerPct = v.lss !== null && !v.lssScope
     ? Math.min(100, (v.lss / v.ref) * 100)
     : null
 
-  const status = hasData ? getStatus(val, v.ref, v.lss, v.limite) : 'low'
+  const status = hasData ? getFieldStatus(v, totals, limitSupp) : 'low'
   const badgeColor = STATUS_COLOR[status]
 
   const refLabel = v.limite ? 'Objectif max' : 'RNP'
   const lssLabel = v.limite ? 'Seuil' : 'LSS'
   const tooltip = hasData
-    ? `${val.toFixed(val < 1 ? 3 : 1)} ${v.unit} / ${refLabel} ${v.ref} ${v.unit}${v.lss ? ` / ${lssLabel} ${v.lss} ${v.unit}` : ''}${suppVal > 1e-6 ? ` · dont ${suppVal.toFixed(suppVal < 1 ? 3 : 1)} ${v.unit} de compléments` : ''}`
+    ? `${val.toFixed(val < 1 ? 3 : 1)} ${v.unit} / ${refLabel} ${v.ref} ${v.unit}${v.lss && !v.lssScope ? ` / ${lssLabel} ${v.lss} ${v.unit}` : ''}${suppVal > 1e-6 ? ` · dont ${suppVal.toFixed(suppVal < 1 ? 3 : 1)} ${v.unit} de compléments` : ''}${v.lssScope ? ` · ${limitNote(v)}` : ''}`
     : 'Données non disponibles'
 
   const Wrapper = onClick ? 'button' : 'div'
@@ -269,7 +275,7 @@ function AGSGauge({ totals, hasEntries }) {
 // carte entière sur la page du jour (et partout où les deux s'affichaient
 // déjà côte à côte : historique, fiches aliment/recette).
 // ─────────────────────────────────────────────────────────────────────────
-export default function NutrientPanel({ totals, suppTotals, hasEntries, defaultOpen = false, entries, onUpdate, highlightKeys = [] }) {
+export default function NutrientPanel({ totals, suppTotals, hasEntries, defaultOpen = false, entries, onUpdate, isSupplement = false, highlightKeys = [] }) {
   const [open, setOpen] = useState(defaultOpen)
   const [tab, setTab] = useState('vitamines')
   const [selectedField, setSelectedField] = useState(null)
@@ -280,6 +286,18 @@ export default function NutrientPanel({ totals, suppTotals, hasEntries, defaultO
   // individuelles (ex: page d'accueil) — pas dans les contextes où le panneau
   // affiche déjà un seul aliment (FoodDetailModal) ou un /100g de recette.
   const canBreakdown = entries && entries.length > 0
+  // Part des compléments pour les limites de sécurité. Séparée de `suppTotals`,
+  // qui change aussi l'affichage des barres : ici on ne veut que le calcul.
+  const limitSupp = useMemo(() => {
+    if (suppTotals) return suppTotals
+    if (isSupplement) return totals
+    const sum = {}
+    for (const e of entries || []) {
+      if (e.meal !== SUPPLEMENT_MEAL) continue
+      for (const k of LIMIT_KEYS) sum[k] = (sum[k] || 0) + (e[k] || 0)
+    }
+    return sum
+  }, [suppTotals, isSupplement, totals, entries])
   const isGauge = tab === 'vitamines' || tab === 'mineraux'
 
   return (
@@ -320,10 +338,10 @@ export default function NutrientPanel({ totals, suppTotals, hasEntries, defaultO
           {isGauge && <SourceSplitStrip totals={totals} suppTotals={suppTotals} />}
 
           {tab === 'vitamines' && VITAMIN_FIELDS.map(v => (
-            <GaugeRow key={v.key} v={v} totals={totals} suppTotals={suppTotals} hasEntries={hasEntries} highlight={isHl(v)} onClick={canBreakdown ? () => setSelectedField(v) : undefined} />
+            <GaugeRow key={v.key} v={v} totals={totals} suppTotals={suppTotals} limitSupp={limitSupp} hasEntries={hasEntries} highlight={isHl(v)} onClick={canBreakdown ? () => setSelectedField(v) : undefined} />
           ))}
           {tab === 'mineraux' && MINERAL_FIELDS.map(v => (
-            <GaugeRow key={v.key} v={v} totals={totals} suppTotals={suppTotals} hasEntries={hasEntries} highlight={isHl(v)} onClick={canBreakdown ? () => setSelectedField(v) : undefined} />
+            <GaugeRow key={v.key} v={v} totals={totals} suppTotals={suppTotals} limitSupp={limitSupp} hasEntries={hasEntries} highlight={isHl(v)} onClick={canBreakdown ? () => setSelectedField(v) : undefined} />
           ))}
 
           {tab === 'sucres' && (

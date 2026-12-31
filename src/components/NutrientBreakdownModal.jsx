@@ -4,6 +4,7 @@ import { X, ChevronRight } from 'lucide-react'
 import { useBackButton } from '../hooks/useBackButton'
 import FoodDetailModal from './FoodDetailModal'
 import EmptyState from './EmptyState'
+import { limitNote } from '../lib/nutrientStatus'
 
 function fmtVal(val, unit) {
   if (val == null) return '—'
@@ -54,6 +55,7 @@ const rows = useMemo(() => {
     .sort((a, b) => b.val - a.val)
 }, [entries, field])
 
+  const note = limitNote(field)
   const maxVal = rows.length > 0 ? rows[0].val : 0
 
   return createPortal(
@@ -65,6 +67,9 @@ const rows = useMemo(() => {
       </div>
 
       <div className="page-modal-body">
+        {note && (
+          <p style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.45, margin: '0 0 12px' }}>{note}</p>
+        )}
         {rows.length === 0 ? (
           <EmptyState>
             Aucun aliment renseigné ne contient de {field.label.toLowerCase()} sur cette période.

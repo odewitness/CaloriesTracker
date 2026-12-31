@@ -1,5 +1,5 @@
-import { VITAMIN_FIELDS, MINERAL_FIELDS } from './nutrients'
-import { getNutrientStatus } from './nutrientStatus'
+import { VITAMIN_FIELDS, MINERAL_FIELDS, ALL_NUTRIENT_KEYS } from './nutrients'
+import { getFieldStatus } from './nutrientStatus'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // getComplementNutrients — pour un complément alimentaire, les calories/macros
@@ -11,6 +11,9 @@ import { getNutrientStatus } from './nutrientStatus'
 // sélecteur d'ajout au journal (FoodPicker) — une seule source de vérité.
 // ─────────────────────────────────────────────────────────────────────────────
 export function getComplementNutrients(food, scale) {
+  // Tout vient d'un complément : la dose entière compte pour les limites.
+  const dose = {}
+  for (const k of ALL_NUTRIENT_KEYS) dose[k] = (food[k] || 0) * scale
   return [...VITAMIN_FIELDS, ...MINERAL_FIELDS]
     .map(field => {
       const val = (field.sumKeys || [field.key]).reduce((s, k) => s + (food[k] || 0), 0) * scale
@@ -20,6 +23,6 @@ export function getComplementNutrients(food, scale) {
     .map(({ field, val }) => ({
       field, val,
       pct: Math.round((val / field.ref) * 100),
-      status: getNutrientStatus(val, field.ref, field.lss, field.limite),
+      status: getFieldStatus(field, dose, dose),
     }))
 }

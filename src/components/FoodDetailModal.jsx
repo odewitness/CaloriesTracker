@@ -154,7 +154,7 @@ export default function FoodDetailModal({ entry, onUpdate, onClose, onBack, onOp
             </button>
           )}
 
-          <NutrientPanel totals={live} hasEntries={true} defaultOpen={true} />
+          <NutrientPanel totals={live} isSupplement={entry.meal === 'Compléments'} hasEntries={true} defaultOpen={true} />
 
           <GlycemicPanel food={fodmapFood} qty={qty} />
 

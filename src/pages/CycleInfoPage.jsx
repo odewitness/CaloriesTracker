@@ -27,7 +27,7 @@ export default function CycleInfoPage() {
         tes envies et ta façon d'utiliser l'énergie. CaloriesTracker te situe dans
         ton cycle et te donne quelques repères pour ton assiette. À garder en
         tête : <strong>les effets sont réels mais modestes</strong> — on parle de
-        l'ordre de 150 kcal et de quelques grammes par-ci par-là, pas d'un régime
+        l'ordre de 30 à 120 kcal par jour et de quelques grammes par-ci par-là, pas d'un régime
         différent à chaque phase.
       </p>
 
@@ -79,8 +79,8 @@ export default function CycleInfoPage() {
       <Collapsible title="Ce que la science dit vraiment (et ne dit pas)">
         <p>
           Il existe de vraies variations d'un bout à l'autre du cycle : un peu plus
-          d'appétit et de dépense au repos en phase lutéale (souvent chiffré autour
-          de +150 kcal/j), des envies de sucre plus fréquentes juste avant les
+          d'appétit et de dépense au repos en phase lutéale (environ 30 à
+          120 kcal par jour), des envies de sucre plus fréquentes juste avant les
           règles, une tolérance au sucre un peu meilleure en première moitié de
           cycle.
         </p>

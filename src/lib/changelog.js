@@ -8,6 +8,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-31',
+    title: 'Des alertes « trop » plus justes sur tes vitamines',
+    description: "L'app te prévient maintenant plus tôt si tu prends trop de vitamine B6, de sélénium ou de magnésium en complément. Et elle ne s'inquiète plus pour rien quand ta vitamine A vient des carottes ou ta B9 des légumes verts. Touche une vitamine ou un minéral dans « Détail nutritionnel » pour lire sa limite.",
+  },
+  {
+    date: '2026-12-31',
     title: 'Le fer au bon moment, et des signes à ne pas laisser passer',
     description: "Dans « À combler aujourd'hui », l'app te prévient quand un repas apporte surtout du fer végétal sans vitamine C, ou avec du thé ou du café, et te propose un de tes favoris à ajouter. Dans tes rappels de compléments, elle signale un fer trop proche du calcium ou du magnésium. Pendant tes règles, tu peux noter trois signes de flux très abondant, et l'app te dit quand en parler à un médecin.",
   },

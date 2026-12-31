@@ -192,7 +192,7 @@ export const PHASES = {
     label: 'Phase lutéale',
     emoji: '🌙',
     color: 'var(--purple)',
-    tagline: 'Appétit un peu plus élevé (~+150 kcal), fringales de sucre possibles. Protéines vers le haut, glucides plutôt complexes, calcium et magnésium.',
+    tagline: 'Appétit un peu plus élevé, fringales de sucre possibles. Protéines vers le haut, glucides plutôt complexes, calcium et magnésium.',
   },
   inconnue: {
     key: 'inconnue',
@@ -220,7 +220,7 @@ export const PHASE_GUIDANCE = {
   },
   luteale: {
     focus: ['Calcium', 'Magnésium', 'Protéines (haut de ta fourchette)'],
-    notes: 'Léger surcroît d\'appétit et de dépense au repos (ordre de grandeur ~+150 kcal/j, données modestes). Fringales de sucre fréquentes en fin de phase : des glucides plutôt complexes, répartis, aident plus que du sucre rapide. Un peu plus de fibres (transit ralenti) et modérer le sel (rétention d\'eau) peuvent aider au confort. Le poids peut monter de 0,5 à 2 kg : c\'est de l\'eau, pas de la graisse.',
+    notes: 'Léger surcroît d\'appétit et de dépense au repos (environ 30 à 120 kcal par jour, données modestes). Fringales de sucre fréquentes en fin de phase : des glucides plutôt complexes, répartis, aident plus que du sucre rapide. Un peu plus de fibres (transit ralenti) et modérer le sel (rétention d\'eau) peuvent aider au confort. Le poids peut monter de 0,5 à 2 kg : c\'est de l\'eau, pas de la graisse.',
   },
   inconnue: {
     focus: [],
@@ -236,7 +236,7 @@ export const PHASE_SPORT_GUIDANCE = {
     notes: 'Le sport reste possible, et peut même soulager certaines douleurs. Marche, étirements, yoga ou une séance plus légère selon l\'énergie du jour — baisse l\'intensité sans culpabiliser si la fatigue ou les douleurs sont là.',
   },
   folliculaire: {
-    notes: 'Bon moment pour monter en intensité : renforcement, cardio soutenu, séances plus exigeantes. L\'énergie et la récupération sont en général meilleures.',
+    notes: 'La phase change très peu la force, l\'endurance ou la récupération. Si tu te sens en forme, profites-en pour une séance plus exigeante ; sinon, garde ton rythme habituel : c\'est la régularité qui compte.',
   },
   ovulatoire: {
     notes: 'Souvent une sensation de forme, mais aussi une période où les ligaments seraient un peu plus laxes : un échauffement soigné avant les mouvements explosifs ou les sports avec changements de direction peut aider.',
@@ -521,7 +521,7 @@ export function cycleNutrientRows(phase, favorites, cfg, opts = {}) {
 
 // ── Palier 3 : ajustement énergétique lutéal (opt-in) ──────────────────────
 // Delta (kcal) à ajouter à l'objectif du jour pour une phase donnée, selon les
-// réglages. 0 si non applicable. Données modestes : ~+150 kcal en phase lutéale
+// réglages. 0 si non applicable. Données modestes : environ 30 à 120 kcal/j de dépense en plus en phase lutéale
 // (voir docs/cycle-menstruel.md §2).
 export function energyDeltaForPhase(phase, cfg) {
   const s = mergeCycleSettings(cfg)
