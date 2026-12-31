@@ -18,6 +18,7 @@ import { InflammationPill } from './InflammationPanel'
 import { addDaysStr, planToPlannedRows, stashAppliedPlan, readAppliedPlans, removeAppliedPlan } from '../lib/mealPlannerApply'
 import { mondayOf } from '../lib/dates'
 import { SEASONS, getSeasonIcon } from '../lib/seasons'
+import { MONTHS, MONTH_SEASON, monthOf } from '../lib/seasonalProduce'
 import { RECIPE_CATEGORIES } from '../lib/recipeCategories'
 import Loader from './Loader'
 import PlannerRecipeRulesSheet from './PlannerRecipeRulesSheet'
@@ -734,7 +735,7 @@ function ConfigView({ planner, savedPlans, onLoadPlan, onRenamePlan, onDeletePla
 
           <SettingRow
             title="Saison"
-            value={!config.season ? 'Toutes' : `${config.season}, ${config.seasonMode === 'filter' ? 'uniquement' : 'en priorité'}`}
+            value={!config.season ? 'Toutes' : `${config.season === MONTH_SEASON ? `Produits de ${MONTHS[monthOf(config.startDateStr) - 1]}` : config.season}, ${config.seasonMode === 'filter' ? 'uniquement' : 'en priorité'}`}
             {...settingProps('season')}
           >
             <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
@@ -744,7 +745,15 @@ function ConfigView({ planner, savedPlans, onLoadPlan, onRenamePlan, onDeletePla
                   {getSeasonIcon(se)} {se}
                 </button>
               ))}
+              <button onClick={() => setConfig({ season: MONTH_SEASON })} style={segBtn(config.season === MONTH_SEASON)}>
+                🌱 Produits du mois
+              </button>
             </div>
+            {config.season === MONTH_SEASON && (
+              <div style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.45, marginTop: 7 }}>
+                Reconnaît tes recettes à leurs ingrédients : au moins un fruit ou légume frais de {MONTHS[monthOf(config.startDateStr) - 1]}, et aucun nettement hors saison. Pas besoin de leur donner une saison.
+              </div>
+            )}
             {config.season && (
               <div style={{ display: 'flex', gap: 5, marginTop: 7 }}>
                 <button onClick={() => setConfig({ seasonMode: 'bonus' })} style={{ ...segBtn(config.seasonMode !== 'filter'), flex: 1, fontSize: 12 }}>

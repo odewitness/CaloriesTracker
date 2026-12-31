@@ -29,6 +29,9 @@ Entrées demandées à l'utilisatrice avant génération :
   changent pas). À expliciter dans l'UI pour éviter la confusion.
 - **Saison** : `Printemps` / `Été` / `Automne` / `Hiver` (voir
   `src/lib/seasons.js`). Sert à filtrer / bonifier le vivier de recettes.
+  « Produits du mois » (`src/lib/seasonalProduce.js`) reconnaît les recettes à
+  leurs fruits et légumes frais, d'après le mois du premier jour du plan. C'est
+  une valeur de `saisons` ajoutée en mémoire, jamais enregistrée.
 - **Repas à planifier** : parmi les repas activés (`settings.meal_enabled`, et la
   surcharge par jour `collation_jours` pour la Collation).
 - **Composition de chaque repas** (voir §3.1) : quelles « briques » l'utilisatrice

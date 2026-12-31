@@ -3,6 +3,7 @@ import { X, Search, Pin, Ban, AlertTriangle } from 'lucide-react'
 import { useBackButton } from '../hooks/useBackButton'
 import { recipePortionMacros, templateServingMacros, recipeCookMinutes } from '../lib/mealPlanner'
 import { getRecipeCategoryIcon } from '../lib/categoryIcons'
+import { MONTH_SEASON } from '../lib/seasonalProduce'
 import { RECIPE_CATEGORIES } from '../lib/recipeCategories'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -36,7 +37,7 @@ function exclusionReason(entity, kind, config, plannedCategories, healthReasonOf
   if (healthReason) return { text: healthReason, blocking: false }
   if (kind === 'repas_type' && config.includeRepasTypes === false) return { text: 'Repas types non inclus', blocking: false }
   if (config.season && config.seasonMode === 'filter' && !(entity.saisons || []).includes(config.season)) {
-    return { text: 'Hors saison', blocking: false }
+    return { text: config.season === MONTH_SEASON ? 'Pas un plat du mois' : 'Hors saison', blocking: false }
   }
   if (kind === 'recette' && config.maxCookMinutes) {
     const t = recipeCookMinutes(entity)

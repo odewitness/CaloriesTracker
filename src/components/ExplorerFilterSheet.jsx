@@ -4,6 +4,8 @@ import { useBackButton } from '../hooks/useBackButton'
 import { CLAIM_GROUPS, DEFAULT_FILTERS, chipLabel, COOKING_OPTIONS } from '../lib/ciqualExplorer'
 import ExplorerSheetSection from './ExplorerSheetSection'
 import { FODMAP_FILTERS } from '../lib/fodmap'
+import { MONTHS, monthOf } from '../lib/seasonalProduce'
+import { todayStr } from '../lib/dates'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ExplorerFilterSheet — filtres de l'explorateur Ciqual.
@@ -50,7 +52,7 @@ export default function ExplorerFilterSheet({ filters, categories, fodmapEnabled
   const activeCount =
     filters.claims.length + filters.categories.length + filters.cooking.length +
     (fodmapEnabled ? filters.fodmap.length : 0) +
-    (glycemicEnabled && filters.lowGl ? 1 : 0) +
+    (glycemicEnabled && filters.lowGl ? 1 : 0) + (filters.inSeason ? 1 : 0) +
     (inflammationEnabled ? filters.inflammation.length : 0) +
     (filters.favoritesOnly ? 1 : 0) + (filters.showSeasonings ? 1 : 0) +
     (filters.fitsRemainingKcal ? 1 : 0)
@@ -175,6 +177,17 @@ export default function ExplorerFilterSheet({ filters, categories, fodmapEnabled
             </div>
           </ExplorerSheetSection>
         )}
+
+        {/* ── Saison ── fruits et légumes du mois (seasonalProduce.js). */}
+        <ExplorerSheetSection title="Saison">
+          <ChipGrid>
+            <Chip
+              label={`De saison en ${MONTHS[monthOf(todayStr()) - 1]}`}
+              active={!!filters.inSeason}
+              onClick={() => set({ inSeason: !filters.inSeason })}
+            />
+          </ChipGrid>
+        </ExplorerSheetSection>
 
         {/* ── Cuisson ──
             Déduite du libellé de l'aliment, pas d'une colonne : environ deux

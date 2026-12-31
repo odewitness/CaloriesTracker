@@ -8,6 +8,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-31',
+    title: 'Les fruits et légumes du mois',
+    description: "Dans ta liste de courses, « De saison » te montre les fruits et légumes du mois, et un appui les ajoute. Dans l'explorateur, une pastille les signale et un filtre ne garde qu'eux. Dans le planificateur, choisis « Produits du mois » dans Saison pour favoriser les recettes qui en contiennent.",
+  },
+  {
+    date: '2026-12-31',
     title: 'Un coup de main quand tu as un petit creux',
     description: "Sur ta page du jour, touche « J'ai un petit creux ». Si la faim est montée doucement, l'app te propose trois collations tirées de tes favoris. Si c'est une envie soudaine, tu peux boire un verre d'eau et attendre 10 minutes, ou manger tout de suite. Et si tu as souvent faim à la même heure, elle te suggère un repas plus copieux avant. Tu peux masquer ce bouton dans Profil > Page du jour.",
   },

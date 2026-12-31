@@ -33,6 +33,8 @@ import { todayStr } from '../lib/dates'
 import { passesFodmapFilter, memoFodmapProfile, evaluateFodmap } from '../lib/fodmap'
 import FodmapPill, { FODMAP_NOTABLE } from '../components/FodmapPill'
 import { GlPill } from '../components/GlycemicPanel'
+import SeasonPill from '../components/SeasonPill'
+import { isInSeason, monthOf } from '../lib/seasonalProduce'
 import { memoGiProfile, evaluateGl, passesLowGlFilter, formatGl } from '../lib/glycemic'
 
 const FODMAP_ROW_LABEL = {
@@ -105,7 +107,7 @@ function ControlButton({ icon, label, badge, active, onClick }) {
 // seulement pour les aliments modérés/élevés à la portion ; 'all' = pour tous
 // les niveaux connus (quand un filtre FODMAP est actif, pour voir pourquoi
 // l'aliment passe).
-function ExplorerRow({ food, sortField, sort, isFav, onSelect, onToggleFav, gapFields, remainingKcal, usage, onQuickAdd, fodmapMode = null, glycemicMode = null, inflammationMode = null }) {
+function ExplorerRow({ food, sortField, sort, isFav, onSelect, onToggleFav, gapFields, remainingKcal, usage, onQuickAdd, fodmapMode = null, glycemicMode = null, inflammationMode = null, month }) {
   const { base, kcalRef } = sort
   const val = fieldValue(food, sortField, base, kcalRef)
   const portion = getPortion(food)
@@ -151,6 +153,8 @@ function ExplorerRow({ food, sortField, sort, isFav, onSelect, onToggleFav, gapF
   const inflamLevel = inflammationMode ? foundLevel(memoFoodInflammation(food)) : null
   const showInflam = !!inflamLevel && inflamLevel !== 'unknown' && (inflammationMode === 'all' || inflamLevel !== 'neutral')
 
+  const inSeason = isInSeason(food.alim_nom, month)
+
   const category = getCategoryLabel(food.categorie)
   const catColor = getFoodCategoryColor(category)
 
@@ -194,8 +198,9 @@ function ExplorerRow({ food, sortField, sort, isFav, onSelect, onToggleFav, gapF
           )}
         </div>
 
-        {(badge || micro || showFodmap || showGl || showInflam) && (
+        {(inSeason || badge || micro || showFodmap || showGl || showInflam) && (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 5 }}>
+            {inSeason && <SeasonPill />}
             {showInflam && <InflammationPill small level={inflamLevel} />}
             {showGl && <GlPill small level={glEv.level} text={glPillText} />}
             {showFodmap && <FodmapPill small level={fodmapLevel} text={FODMAP_ROW_LABEL[fodmapLevel]} />}
@@ -383,6 +388,9 @@ export default function ExplorerPage() {
     if (fodmapEnabled && filters.fodmap?.length) {
       list = list.filter(f => passesFodmapFilter(f, getPortion(f).g, filters.fodmap))
     }
+    if (filters.inSeason) {
+      list = list.filter(f => isInSeason(f.alim_nom, monthOf(today)))
+    }
     if (glycemicEnabled && filters.lowGl) {
       list = list.filter(f => passesLowGlFilter(f, getPortion(f).g))
     }
@@ -506,7 +514,7 @@ export default function ExplorerPage() {
   const activeFilterCount =
     filters.claims.length + filters.categories.length + filters.cooking.length +
     (fodmapEnabled ? filters.fodmap.length : 0) +
-    (glycemicEnabled && filters.lowGl ? 1 : 0) +
+    (glycemicEnabled && filters.lowGl ? 1 : 0) + (filters.inSeason ? 1 : 0) +
     (inflammationEnabled ? filters.inflammation.length : 0) +
     (filters.favoritesOnly ? 1 : 0) + (filters.fitsRemainingKcal ? 1 : 0)
 
@@ -632,6 +640,7 @@ export default function ExplorerPage() {
             <ExplorerRow
               key={food.alim_code || food.id}
               food={food}
+              month={monthOf(today)}
               sortField={sortField}
               sort={sort}
               isFav={isFavorite(food)}

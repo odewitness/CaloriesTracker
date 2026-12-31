@@ -13,6 +13,10 @@ import Loader from '../components/Loader'
 import FieldLabel from '../components/FieldLabel'
 import EmptyState from '../components/EmptyState'
 import FodmapPill from '../components/FodmapPill'
+import SeasonPill from '../components/SeasonPill'
+import SeasonalProduceCard from '../components/SeasonalProduceCard'
+import { isInSeason, monthOf } from '../lib/seasonalProduce'
+import { todayStr } from '../lib/dates'
 import { useSettings } from '../hooks/useSettings'
 import { useShoppingFodmap } from '../hooks/useFodmapProfile'
 
@@ -156,6 +160,7 @@ function FodmapHintPill({ hint }) {
 }
 
 function ItemRow({ item, onToggle, onDelete, fodmapHint = null }) {
+  const inSeason = !item.checked && isInSeason(item.nom, monthOf(todayStr()))
   return (
     <div className="card" style={{ marginBottom: 8, padding: '10px 12px', display: 'flex', alignItems: 'center', gap: 10 }}>
       <button
@@ -184,8 +189,11 @@ function ItemRow({ item, onToggle, onDelete, fodmapHint = null }) {
             {item.recette_noms.join(', ')}
           </div>
         )}
-        {fodmapHint && !item.checked && (
-          <div style={{ marginTop: 4 }}><FodmapHintPill hint={fodmapHint} /></div>
+        {((fodmapHint && !item.checked) || inSeason) && (
+          <div style={{ marginTop: 4, display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+            {inSeason && <SeasonPill />}
+            {!item.checked && <FodmapHintPill hint={fodmapHint} />}
+          </div>
         )}
       </div>
 
@@ -284,6 +292,11 @@ function ListeDetail({ liste, onBack }) {
     toast('✓ Ajouté')
   }
 
+  const handleAddProduce = async (nom) => {
+    const res = await addItems([{ nom, categorie: 'Fruits et légumes', qty_g: null }])
+    toast(res?.error ? "Erreur lors de l'ajout" : '✓ Ajouté')
+  }
+
   const handleClearChecked = async () => {
     if (!await confirm({ title: 'Vider les articles cochés ?', message: `${checkedCount} article${checkedCount > 1 ? 's' : ''} ${checkedCount > 1 ? 'seront supprimés' : 'sera supprimé'} de la liste.`, confirmLabel: 'Vider' })) return
     const { error } = await clearChecked()
@@ -333,6 +346,8 @@ function ListeDetail({ liste, onBack }) {
         {!loading && items.length === 0 && (
           <EmptyState icon={<ShoppingCart size={40} />} title="Liste vide" description='Ajoute des articles avec le bouton "+"' />
         )}
+
+        {!loading && <SeasonalProduceCard month={monthOf(todayStr())} items={items} onAdd={handleAddProduce} />}
 
         {!loading && <SuggestionsSection existingKeys={existingKeys} onAdd={handleAddSuggestion} />}
 

@@ -10,6 +10,7 @@ import { useSettings } from './useSettings'
 import { computeMealTargets, MEAL_ENABLED_DEFAULTS, MEALS_ORDER } from '../lib/nutrients'
 import { todayStr } from '../lib/dates'
 import { getCurrentSeason } from '../lib/seasons'
+import { MONTH_SEASON, monthOf, withMonthSeason } from '../lib/seasonalProduce'
 import {
   buildMealPlan, defaultMealConfig, buildVivier, recomputePlanAggregates,
   recipePortionMacros, templateServingMacros, scaleMacros,
@@ -233,28 +234,28 @@ function useHealthProfiles(recettes, ingredientsByRecette, repasTypes, favorites
     }
   }, [glCtx, inflammationCtx, fodmapProfileOf])
 
-  return { profiles, themeNeeds, foodProfileOf, loading, fodmapFailed }
+  return { rowsById, profiles, themeNeeds, foodProfileOf, loading, fodmapFailed }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 export function useMealPlanner({ defaultStartDate } = {}) {
   const { user } = useAuth()
-  const { recettes, ingredientsByRecette, loading: loadingRecipes } = useRecipes()
-  const { repasTypes, loading: loadingTemplates } = useMealTemplatesList()
+  const { recettes: allRecettes, ingredientsByRecette, loading: loadingRecipes } = useRecipes()
+  const { repasTypes: allRepasTypes, loading: loadingTemplates } = useMealTemplatesList()
   const { favorites, loading: loadingFav } = useFavorites()
   const { settings, loading: loadingSettings } = useSettings()
 
-  const { microsByRecette, loading: loadingMicros } = useRecipeMicros(user?.id, recettes)
+  const { microsByRecette, loading: loadingMicros } = useRecipeMicros(user?.id, allRecettes)
   // La table `recettes` ne stocke que les macros : sans cet enrichissement, le
   // plan compte 0 vitamine et 0 minéral pour chaque recette.
-  const recettesWithMicros = useMemo(
-    () => recettes.map(r => ({ ...r, ...microsByRecette[r.id] })),
-    [recettes, microsByRecette],
+  const baseRecettes = useMemo(
+    () => allRecettes.map(r => ({ ...r, ...microsByRecette[r.id] })),
+    [allRecettes, microsByRecette],
   )
 
   const {
-    profiles: healthProfiles, themeNeeds, foodProfileOf, loading: loadingHealth, fodmapFailed,
-  } = useHealthProfiles(recettesWithMicros, ingredientsByRecette, repasTypes, favorites)
+    rowsById, profiles: healthProfiles, themeNeeds, foodProfileOf, loading: loadingHealth, fodmapFailed,
+  } = useHealthProfiles(baseRecettes, ingredientsByRecette, allRepasTypes, favorites)
 
   const dataLoading = loadingHealth || loadingMicros || loadingRecipes || loadingTemplates || loadingFav || loadingSettings
 
@@ -288,6 +289,20 @@ export function useMealPlanner({ defaultStartDate } = {}) {
     ...normalizeConfig(loadStoredConfig()),
     startDateStr: defaultStartDate || todayStr(),
   }))
+
+  // Saison « Ce mois-ci » : les recettes du mois sont reconnues à leurs fruits et
+  // légumes, puis suivent le même chemin que Printemps, Été… Autre saison : rien
+  // ne change.
+  const planMonth = config.season === MONTH_SEASON ? monthOf(config.startDateStr) : null
+  const recettesWithMicros = useMemo(
+    () => (planMonth ? withMonthSeason(baseRecettes, rowsById, planMonth) : baseRecettes),
+    [baseRecettes, rowsById, planMonth],
+  )
+  const recettes = planMonth ? recettesWithMicros : allRecettes
+  const repasTypes = useMemo(
+    () => (planMonth ? withMonthSeason(allRepasTypes, rowsById, planMonth) : allRepasTypes),
+    [allRepasTypes, rowsById, planMonth],
+  )
 
   // Persiste tout changement de réglage (hors date de début) comme « derniers
   // réglages utilisés » pour la prochaine ouverture du planificateur.

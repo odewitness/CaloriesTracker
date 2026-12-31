@@ -439,6 +439,8 @@ export const DEFAULT_FILTERS = {
   // proposé seulement si l'affichage de la charge glycémique est activé.
   // Appliqué par ExplorerPage (le calcul vit dans glycemic.js).
   lowGl: false,
+  // Fruits et légumes du mois (seasonalProduce.js). Appliqué par ExplorerPage.
+  inSeason: false,
   // Étiquettes anti-inflammatoires retenues (niveaux de inflammation.js),
   // proposées seulement si le score est activé. Appliqué par ExplorerPage.
   inflammation: [],
@@ -531,6 +533,7 @@ export function describeActiveFilters(filters, remainingKcal) {
   for (const k of filters.fodmap || []) {
     out.push({ id: `fodmap:${k}`, kind: 'fodmap', value: k, label: FODMAP_FILTER_LABELS[k] || k })
   }
+  if (filters.inSeason) out.push({ id: 'inSeason', kind: 'inSeason', label: 'De saison' })
   if (filters.lowGl) out.push({ id: 'lowGl', kind: 'lowGl', label: 'Charge glycémique faible' })
   for (const k of filters.inflammation || []) {
     out.push({ id: `inflammation:${k}`, kind: 'inflammation', value: k, label: INFLAMMATION_FILTER_LABELS[k] || k })

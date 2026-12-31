@@ -8,6 +8,7 @@ import { useFavorites } from '../hooks/useFavorites'
 import { useJournal } from '../hooks/useJournal'
 import { scaleFood, ALL_NUTRIENT_KEYS } from '../lib/nutrients'
 import { todayStr } from '../lib/dates'
+import { findProduce, monthsLabel } from '../lib/seasonalProduce'
 import { getPortion, getCategoryLabel, findBetterAlternative, formatValue } from '../lib/ciqualExplorer'
 import { patchCachedPortions } from '../hooks/useCiqualCatalog'
 import MacroPreview from './MacroPreview'
@@ -181,6 +182,8 @@ export default function ExplorerFoodModal({ food, onClose, foods, gaps, onPickFo
     onClose()
   }
 
+  const produce = findProduce(food.alim_nom)
+
   return createPortal(
     <div className="page-modal">
       <div className="page-modal-header">
@@ -206,6 +209,11 @@ export default function ExplorerFoodModal({ food, onClose, foods, gaps, onPickFo
               </button>
               <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{getCategoryLabel(food.categorie)}</span>
             </div>
+            {produce && (
+              <div style={{ fontSize: 12, color: 'var(--text-muted)', margin: '-6px 0 14px' }}>
+                🌱 De saison : {monthsLabel(produce.months)}{produce.far ? ' (vient de loin)' : ''}
+              </div>
+            )}
 
             {/* Portions courantes de l'aliment — CIQUAL n'en renseigne que pour
                 une minorité d'aliments (base ANSES), d'où la possibilité de
