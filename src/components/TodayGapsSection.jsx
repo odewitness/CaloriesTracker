@@ -10,8 +10,10 @@ import { COMPLEMENT_CATEGORY } from '../lib/foodCategories'
 import { scaleFood, MEALS_ORDER } from '../lib/nutrients'
 import { logSuggestions } from '../lib/suggestionsLog'
 import { ironMealTip, pickVitCFood } from '../lib/iron'
+import { calciumTip, lowCalciumSource, pickCalciumFood } from '../lib/calciumTip'
 import NutrientGapsBanner from './NutrientGapsBanner'
 import IronTip from './IronTip'
+import CalciumTip from './CalciumTip'
 import AllGapsSheet from './AllGapsSheet'
 import AddToJournalSheet from './AddToJournalSheet'
 
@@ -32,6 +34,9 @@ function readFoodMode() {
     return FOOD_MODES.some(m => m.key === v) ? v : 'recent'
   } catch { return 'recent' }
 }
+
+// Épinards, rhubarbe… : riches en calcium sur le papier, presque pas absorbé.
+const skipForCalcium = (food, field) => field.key === 'calcium' && !!lowCalciumSource(food.alim_nom)
 
 function lowerFirst(s) {
   return s.charAt(0).toLowerCase() + s.slice(1)
@@ -241,6 +246,7 @@ export default function TodayGapsSection({ dateStr, gaps, allGaps, top10Gaps, en
         let riche = 0
         const parts = []           // { field, pct } pour chaque nutriment couvert, dans l'ordre des pastilles
         for (const field of selectedFields) {
+          if (skipForCalcium(food, field)) continue
           const lvl = getClaimLevel(food, field)
           if (lvl !== 'riche' && lvl !== 'source') continue
           if (lvl === 'riche') riche++
@@ -284,7 +290,7 @@ export default function TodayGapsSection({ dateStr, gaps, allGaps, top10Gaps, en
       const matches = []
       for (const food of uniqueCandidates) {
         const key = foodIdentity(food).key
-        if (used.has(key)) continue
+        if (used.has(key) || skipForCalcium(food, gap.field)) continue
         const c = portionGapCoverage(food, gap)
         if (c && c.pct > 0) matches.push({ food, coverage: c })
       }
@@ -313,14 +319,21 @@ export default function TodayGapsSection({ dateStr, gaps, allGaps, top10Gaps, en
   // Conseil « fer au bon moment » (voir src/lib/iron.js) : au plus un, sur le
   // dernier repas concerné.
   const ironTip = useMemo(() => ironMealTip(entries, MEALS_ORDER), [entries])
-  const ironVitC = useMemo(() => {
-    if (!ironTip?.needsVitC) return null
-    const foods = favorites
-      .filter(f => !(f.food_source === 'custom' && complementIds.has(f.food_ref_id)))
-      .map(f => f.food_data)
-      .filter(f => f && f.categorie !== COMPLEMENT_CATEGORY)
-    return pickVitCFood(foods, { fodmap: fodmapEnabled })
-  }, [ironTip, favorites, complementIds, fodmapEnabled])
+  const allFavFoods = useMemo(() => favorites
+    .filter(f => !(f.food_source === 'custom' && complementIds.has(f.food_ref_id)))
+    .map(f => f.food_data)
+    .filter(f => f && f.categorie !== COMPLEMENT_CATEGORY), [favorites, complementIds])
+  const ironVitC = useMemo(
+    () => (ironTip?.needsVitC ? pickVitCFood(allFavFoods, { fodmap: fodmapEnabled }) : null),
+    [ironTip, allFavFoods, fodmapEnabled],
+  )
+
+  // Calcium du jour venu surtout d'épinards, de rhubarbe… (src/lib/calciumTip.js).
+  const caTip = useMemo(() => calciumTip(entries, findField('calcium').ref), [entries])
+  const caFood = useMemo(
+    () => (caTip ? pickCalciumFood(allFavFoods, { fodmap: fodmapEnabled }) : null),
+    [caTip, allFavFoods, fodmapEnabled],
+  )
 
   const handleQuickAdd = (suggestion) => {
     setQuickAdd({
@@ -491,6 +504,18 @@ export default function TodayGapsSection({ dateStr, gaps, allGaps, top10Gaps, en
                 suggestion={ironVitC}
                 onAdd={() => setQuickAdd({
                   food: ironVitC.food, qty: String(Math.round(ironVitC.grams)), date: dateStr, meal: ironTip.meal, saving: false,
+                })}
+              />
+            )}
+
+            {caTip && (
+              <CalciumTip
+                key={dateStr}
+                tip={caTip}
+                dateStr={dateStr}
+                suggestion={caFood}
+                onAdd={() => setQuickAdd({
+                  food: caFood.food, qty: String(Math.round(caFood.grams)), date: dateStr, meal: 'Collation', saving: false,
                 })}
               />
             )}

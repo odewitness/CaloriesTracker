@@ -8,6 +8,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-31',
+    title: 'Le calcium que ton corps absorbe vraiment',
+    description: "Le calcium des épinards, de la rhubarbe, des blettes et de l'oseille est très peu absorbé. Quand il compte pour une bonne part de ta journée, « À combler aujourd'hui » te le dit et te propose une meilleure source parmi tes favoris. Ces légumes ne te sont plus suggérés pour combler un manque de calcium.",
+  },
+  {
+    date: '2026-12-31',
     title: 'Les fruits et légumes du mois',
     description: "Dans ta liste de courses, « De saison » te montre les fruits et légumes du mois, et un appui les ajoute. Dans l'explorateur, une pastille les signale et un filtre ne garde qu'eux. Dans le planificateur, choisis « Produits du mois » dans Saison pour favoriser les recettes qui en contiennent.",
   },
