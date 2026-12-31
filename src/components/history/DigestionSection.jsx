@@ -6,7 +6,7 @@ import {
   symptomStats, symptomDates, fodmapTransitStats, fodmapLutealShare,
 } from '../../lib/digestion'
 import { FODMAP_GROUPS } from '../../lib/fodmap'
-import { bristolType, stoolRemarqueLabel, formatHeureSelle } from '../../lib/stool'
+import { bristolType, stoolAlertLabel, formatHeureSelle } from '../../lib/stool'
 import { waterTotalMl } from '../../lib/water'
 import { phaseForDate } from '../../lib/cycle'
 import { isShortNight } from '../../lib/sleep'
@@ -342,7 +342,7 @@ export default function DigestionSection({ tab, selles, periodDayKeys, days, cyc
         </>
       )}
 
-      {/* ── Alertes : sang / mucus, jamais noyées dans une moyenne ───────── */}
+      {/* ── Alertes (sang, mucus, couleurs), jamais noyées dans une moyenne ───────── */}
       {alerts.length > 0 && (
         <div className="card" style={{ padding: '12px 14px', marginBottom: 16, borderLeft: '3px solid var(--coral)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 700, marginBottom: 6, color: 'var(--coral)' }}>
@@ -355,13 +355,13 @@ export default function DigestionSection({ tab, selles, periodDayKeys, days, cyc
                   {new Date(s.date + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}
                   {formatHeureSelle(s.heure) ? ` · ${formatHeureSelle(s.heure)}` : ''}
                 </strong>{' '}
-                — {s.remarques.filter((r) => r === 'sang' || r === 'mucus').map(stoolRemarqueLabel).join(', ')}
+                — {stoolAlertLabel(s)}
                 {bristolType(s.bristol) ? ` (type ${s.bristol})` : ''}
               </div>
             ))}
           </div>
           <div style={{ fontSize: 10.5, color: 'var(--text-hint)', marginTop: 6, lineHeight: 1.4 }}>
-            Du sang ou du mucus répété n'est pas anodin — si ça persiste, mieux vaut en parler à un médecin.
+            Du sang ou des selles noires comme du goudron se montrent vite à un médecin. Le fer peut les noircir et la betterave les rougir ; pour le mucus ou des selles pâles, consulte si ça persiste.
           </div>
         </div>
       )}

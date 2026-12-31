@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../lib/AuthContext'
 import { COMPLEMENT_CATEGORY } from '../../lib/foodCategories'
 import { describeReminder } from '../../lib/complementReminders'
+import { ironReminderConflicts } from '../../lib/iron'
 import { SectionScreen, ToggleSwitch } from './primitives'
 import ComplementReminderEditor from '../ComplementReminderEditor'
 import Loader from '../Loader'
@@ -21,7 +22,7 @@ export default function ComplementRemindersSection({ enabled, onToggleEnabled, p
     setLoading(true)
     const { data } = await supabase
       .from('aliments_custom')
-      .select('id, nom, marque, rappel')
+      .select('id, nom, marque, rappel, fer, calcium, magnesium, portions')
       .eq('user_id', user.id)
       .eq('categorie', COMPLEMENT_CATEGORY)
       .order('nom', { ascending: true })
@@ -62,6 +63,7 @@ export default function ComplementRemindersSection({ enabled, onToggleEnabled, p
         aliments.map(a => {
           const open = openId === a.id
           const on = !!a.rappel?.enabled
+          const conflicts = ironReminderConflicts(a, aliments)
           return (
             <div key={a.id} className="card" style={{ marginBottom: 8, overflow: 'hidden' }}>
               <button
@@ -77,6 +79,13 @@ export default function ComplementRemindersSection({ enabled, onToggleEnabled, p
                 </div>
                 <ChevronDown size={16} color="var(--text-hint)" style={{ flexShrink: 0, transition: 'transform .2s', transform: open ? 'rotate(180deg)' : 'none' }} />
               </button>
+              {conflicts.length > 0 && (
+                <div style={{ padding: '0 14px 12px', fontSize: 11.5, color: 'var(--coral)', lineHeight: 1.5 }}>
+                  Rappel trop proche de {conflicts.map(c => `« ${c.nom} » (${c.heure})`).join(' et ')} : le calcium et le
+                  magnésium peuvent gêner l'absorption du fer. Espace-les d'au moins 2 heures, sauf avis contraire de ton
+                  médecin ou de ton pharmacien.
+                </div>
+              )}
               {open && (
                 <div style={{ padding: '4px 14px 16px' }}>
                   <ComplementReminderEditor

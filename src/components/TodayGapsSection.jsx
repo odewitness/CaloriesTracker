@@ -7,9 +7,11 @@ import { useComplementFoodIds } from '../hooks/useComplementFoodIds'
 import { useAuth } from '../lib/AuthContext'
 import { portionGapCoverage, formatValue, findField, getClaimLevel, getPortion, rawValue } from '../lib/ciqualExplorer'
 import { COMPLEMENT_CATEGORY } from '../lib/foodCategories'
-import { scaleFood } from '../lib/nutrients'
+import { scaleFood, MEALS_ORDER } from '../lib/nutrients'
 import { logSuggestions } from '../lib/suggestionsLog'
+import { ironMealTip, pickVitCFood } from '../lib/iron'
 import NutrientGapsBanner from './NutrientGapsBanner'
+import IronTip from './IronTip'
 import AllGapsSheet from './AllGapsSheet'
 import AddToJournalSheet from './AddToJournalSheet'
 
@@ -91,6 +93,8 @@ function coveragePhrase(parts) {
 //   remainingKcal — calories restantes du jour (objectif - consommé), sert à
 //                privilégier parmi les candidats ceux qui tiennent dedans
 //                (voir `suggestions`) ; null si pas d'objectif calorique réglé
+//   fodmapEnabled — suivi FODMAP actif : la suggestion de vitamine C du
+//                conseil fer (IronTip) évite les aliments chargés
 //   onAddEntry(entry) — même handler que le "+" des repas (useJournal.addEntry)
 //
 // Taper une pastille de manque ne quitte plus la page : elle devient un
@@ -98,7 +102,7 @@ function coveragePhrase(parts) {
 // riches en ce(s) nutriment(s). Plusieurs pastilles = on privilégie les
 // aliments qui en couvrent le plus à la fois (voir `suggestions`).
 // ─────────────────────────────────────────────────────────────────────────────
-export default function TodayGapsSection({ dateStr, gaps, allGaps, top10Gaps, entries, remainingKcal, onAddEntry }) {
+export default function TodayGapsSection({ dateStr, gaps, allGaps, top10Gaps, entries, remainingKcal, onAddEntry, fodmapEnabled = false }) {
   const { favorites } = useFavorites()
   const { recentKeys, countByKey } = useJournalFoodHistory()
   const complementIds = useComplementFoodIds()
@@ -306,6 +310,18 @@ export default function TodayGapsSection({ dateStr, gaps, allGaps, top10Gaps, en
   // fréquents parmi ceux suggérés ici au fil du temps.
   useEffect(() => { logSuggestions(suggestions, user?.id) }, [suggestions, user?.id])
 
+  // Conseil « fer au bon moment » (voir src/lib/iron.js) : au plus un, sur le
+  // dernier repas concerné.
+  const ironTip = useMemo(() => ironMealTip(entries, MEALS_ORDER), [entries])
+  const ironVitC = useMemo(() => {
+    if (!ironTip?.needsVitC) return null
+    const foods = favorites
+      .filter(f => !(f.food_source === 'custom' && complementIds.has(f.food_ref_id)))
+      .map(f => f.food_data)
+      .filter(f => f && f.categorie !== COMPLEMENT_CATEGORY)
+    return pickVitCFood(foods, { fodmap: fodmapEnabled })
+  }, [ironTip, favorites, complementIds, fodmapEnabled])
+
   const handleQuickAdd = (suggestion) => {
     setQuickAdd({
       food: suggestion.food,
@@ -465,6 +481,18 @@ export default function TodayGapsSection({ dateStr, gaps, allGaps, top10Gaps, en
                   </div>
                 ))}
               </div>
+            )}
+
+            {ironTip && (
+              <IronTip
+                key={`${dateStr}:${ironTip.meal}`}
+                tip={ironTip}
+                dateStr={dateStr}
+                suggestion={ironVitC}
+                onAdd={() => setQuickAdd({
+                  food: ironVitC.food, qty: String(Math.round(ironVitC.grams)), date: dateStr, meal: ironTip.meal, saving: false,
+                })}
+              />
             )}
           </div>
         )}

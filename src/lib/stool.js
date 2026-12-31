@@ -62,6 +62,43 @@ export function stoolRemarqueLabel(key) {
   return STOOL_REMARQUES.find(r => r.key === key)?.label || key
 }
 
+// ── Signes à montrer à un médecin ───────────────────────────────────────────
+// Couleurs et remarques qui méritent un message, avec les causes banales
+// d'abord. Informe sans poser de diagnostic.
+export const STOOL_ALERT_COULEURS = ['noir', 'rouge', 'gris_pale']
+export const STOOL_ALERT_REMARQUES = ['sang', 'mucus']
+
+export function isStoolAlert(s) {
+  return STOOL_ALERT_COULEURS.includes(s?.couleur) || (s?.remarques || []).some(r => STOOL_ALERT_REMARQUES.includes(r))
+}
+
+// « Sang, Noir » : ce qui a déclenché l'alerte pour ce passage.
+export function stoolAlertLabel(s) {
+  return [
+    ...(s?.remarques || []).filter(r => STOOL_ALERT_REMARQUES.includes(r)).map(stoolRemarqueLabel),
+    ...(STOOL_ALERT_COULEURS.includes(s?.couleur) ? [`couleur ${stoolCouleurLabel(s.couleur).toLowerCase()}`] : []),
+  ].join(', ')
+}
+
+// Messages à afficher pour un passage (0 à 3), sang d'abord.
+export function stoolAlertMessages(s) {
+  const remarques = s?.remarques || []
+  const out = []
+  if (remarques.includes('sang')) {
+    out.push('Du sang dans les selles se montre à un médecin, même si c\'est arrivé une seule fois. S\'il est abondant, ou avec un malaise, appelle le 15 ou le 112.')
+  }
+  if (s?.couleur === 'noir') {
+    out.push('Le fer en complément, le charbon ou le bismuth peuvent noircir les selles. Si tu n\'en prends pas, ou si elles sont collantes et brillantes comme du goudron, consulte sans attendre.')
+  }
+  if (s?.couleur === 'rouge' && !remarques.includes('sang')) {
+    out.push('La betterave peut colorer les selles en rouge. Si tu n\'en as pas mangé, ou au moindre doute, consulte un médecin.')
+  }
+  if (s?.couleur === 'gris_pale') {
+    out.push('Si tes selles restent pâles ou grises, consulte un médecin. Fais-le sans attendre si ta peau jaunit ou si tes urines sont foncées.')
+  }
+  return out
+}
+
 // '13:30:00' ou '13:30' → '13:30' ; vide → null.
 export function formatHeureSelle(t) {
   if (!t) return null

@@ -493,3 +493,9 @@ est abandonné. Toute nouvelle idée s'ajoute ici.
   plus de policy `update`. `cycle.js` : `periodBlocks` / `periodStarts`,
   `finRegles` basée sur les jours réellement marqués (tolérance `longueur_regles`
   pour le cycle en cours seulement). `npm run build` OK.
+
+- **2026-12-31** — Règles abondantes : `HEAVY_FLOW_SIGNS` (3 signes stockés dans
+  `regles.symptomes`, pas de migration) et `heavyPeriodNotice` (repères du NHS :
+  plus de 7 jours, protection toutes les 1 à 2 h, caillots de plus de 2,5 cm,
+  double protection ; plus un flux « abondant » sur 2 des 3 derniers cycles).
+  Affiché dans `CyclePhaseBadge`. Conseils fer aux repas : `src/lib/iron.js`.

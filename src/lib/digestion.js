@@ -6,7 +6,7 @@
 // Même esprit que src/lib/history.js : fonctions pures, dates 'YYYY-MM-DD',
 // pas d'accès réseau ici (fait par useSellesRange, src/hooks/useSelles.js).
 // ─────────────────────────────────────────────────────────────────────────────
-import { BRISTOL_TYPES, STOOL_REMARQUES, DIGESTIVE_SYMPTOMS, STOOL_SYMPTOM_REMARQUES } from './stool'
+import { BRISTOL_TYPES, STOOL_REMARQUES, DIGESTIVE_SYMPTOMS, STOOL_SYMPTOM_REMARQUES, isStoolAlert } from './stool'
 
 const mean = (a) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null)
 
@@ -72,12 +72,12 @@ export function effortStats(selles) {
 }
 
 // ── Remarques & alertes ─────────────────────────────────────────────────────
-// Signaux à ne pas noyer dans une moyenne : sang / mucus. Retourne les
+// Signaux à ne pas noyer dans une moyenne : sang, mucus, selles noires, rouges
+// ou grises (voir isStoolAlert dans stool.js). Retourne les
 // passages concernés, du plus récent au plus ancien.
-const ALERT_KEYS = ['sang', 'mucus']
 export function alertEntries(selles) {
   return selles
-    .filter((s) => (s.remarques || []).some((r) => ALERT_KEYS.includes(r)))
+    .filter(isStoolAlert)
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
 }
 

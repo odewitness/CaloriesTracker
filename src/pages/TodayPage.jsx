@@ -663,6 +663,7 @@ const DaySlot = React.memo(function DaySlot({ date, active, onOpenModal, onOpenD
         entries={entries}
         remainingKcal={remainingKcal}
         onAddEntry={handleAdd}
+        fodmapEnabled={fodmapEnabled}
       />
     ) : null,
     repas: (

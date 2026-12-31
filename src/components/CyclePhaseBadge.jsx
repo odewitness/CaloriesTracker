@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import {
-  cycleInfo, cycleNutrientRows, amenorrheaNotice, estimatedIronLoss, PHASES,
+  cycleInfo, cycleNutrientRows, amenorrheaNotice, heavyPeriodNotice, estimatedIronLoss, PHASES,
   PHASE_GUIDANCE, PHASE_SPORT_GUIDANCE, formatPredictionWindow,
 } from '../lib/cycle'
 import CycleNutrientTips from './CycleNutrientTips'
@@ -39,6 +39,7 @@ export default function CyclePhaseBadge({
   const sportNotes = PHASE_SPORT_GUIDANCE[info.phase]?.notes
   const expandable = info.phase !== 'inconnue'
   const notice = amenorrheaNotice(dateStr, days, cfg)
+  const heavy = heavyPeriodNotice(dateStr, days, { intensiteByDate, symptomesByDate }, cfg)
 
   let sub = null
   if (info.phase === 'inconnue') {
@@ -101,6 +102,16 @@ export default function CyclePhaseBadge({
         }}>
           Pas de règles notées depuis {notice.days} j — si ce n'est pas un oubli de saisie,
           ça peut valoir le coup d'en parler à un·e professionnel·le de santé.
+        </div>
+      )}
+
+      {heavy && (
+        <div style={{
+          marginTop: 8, paddingTop: 8, borderTop: '0.5px solid var(--border)',
+          fontSize: 11, lineHeight: 1.45, color: 'var(--coral)',
+        }}>
+          {heavy.message}
+          {heavy.urgent && ' Si ça dure plusieurs heures de suite, ou si tu as des vertiges ou un malaise, appelle le 15 ou le 112.'}
         </div>
       )}
 

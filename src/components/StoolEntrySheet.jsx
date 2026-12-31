@@ -1,11 +1,11 @@
 import React, { useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Droplets, Trash2, Activity } from 'lucide-react'
+import { Droplets, Trash2, Activity, AlertTriangle } from 'lucide-react'
 import { useBackButton } from '../hooks/useBackButton'
 import { dateLabel } from '../lib/dates'
 import {
   BRISTOL_TYPES, STOOL_COULEURS, STOOL_EFFORTS, STOOL_REMARQUES,
-  DIGESTIVE_SYMPTOMS, SYMPTOM_INTENSITIES, nowHeure,
+  DIGESTIVE_SYMPTOMS, SYMPTOM_INTENSITIES, nowHeure, stoolAlertMessages,
 } from '../lib/stool'
 import BrandCombobox from './BrandCombobox'
 
@@ -105,6 +105,7 @@ function PassageForm({ initial, lieux, onSave, onDelete }) {
   }
 
   const valid = !!bristol
+  const alertMessages = stoolAlertMessages({ couleur, remarques })
 
   const submit = () => {
     if (!valid) return
@@ -236,6 +237,16 @@ function PassageForm({ initial, lieux, onSave, onDelete }) {
       {/* ── Note ── */}
       <SheetLabel>Note <Optional /></SheetLabel>
       <NoteField value={note} onChange={setNote} placeholder="Contexte, sensations…" />
+
+      {alertMessages.map((m) => (
+        <div
+          key={m}
+          style={{ display: 'flex', gap: 8, marginBottom: 12, fontSize: 12, lineHeight: 1.5, color: 'var(--coral)' }}
+        >
+          <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 2 }} />
+          <span>{m}</span>
+        </div>
+      ))}
 
       <button className="btn-primary" onClick={submit} disabled={!valid} style={{ opacity: valid ? 1 : 0.5 }}>
         {editing ? 'Enregistrer' : 'Ajouter le passage'}

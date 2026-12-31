@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { ToggleSwitch } from './profile/primitives'
-import { PERIOD_FLOW, PERIOD_SYMPTOMS } from '../lib/cycle'
+import { PERIOD_FLOW, PERIOD_SYMPTOMS, HEAVY_FLOW_SIGNS } from '../lib/cycle'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CyclePeriodDayLog (Palier 8) — saisie du jour, dans la pastille de phase de
@@ -14,7 +14,7 @@ import { PERIOD_FLOW, PERIOD_SYMPTOMS } from '../lib/cycle'
 export default function CyclePeriodDayLog({ isPeriodDay, intensite, symptomes, onToggleDay, onSetIntensite, onSetSymptomes }) {
   const [customText, setCustomText] = useState('')
   const list = symptomes || []
-  const customEntries = list.filter(s => !PERIOD_SYMPTOMS.some(p => p.key === s))
+  const customEntries = list.filter(s => ![...PERIOD_SYMPTOMS, ...HEAVY_FLOW_SIGNS].some(p => p.key === s))
 
   const toggleSymptom = (key) => {
     onSetSymptomes(list.includes(key) ? list.filter(s => s !== key) : [...list, key])
@@ -53,6 +53,25 @@ export default function CyclePeriodDayLog({ isPeriodDay, intensite, symptomes, o
                   {f.label}
                 </button>
               ))}
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 6 }}>
+              {HEAVY_FLOW_SIGNS.map(s => {
+                const active = list.includes(s.key)
+                return (
+                  <button
+                    key={s.key}
+                    onClick={() => toggleSymptom(s.key)}
+                    className="chip"
+                    style={{
+                      fontSize: 10.5, padding: '4px 8px',
+                      background: active ? 'var(--coral)' : 'var(--gray-bg)',
+                      color: active ? 'white' : 'var(--text-muted)',
+                    }}
+                  >
+                    {s.label}
+                  </button>
+                )
+              })}
             </div>
           </div>
 

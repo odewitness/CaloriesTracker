@@ -998,7 +998,7 @@ create index if not exists idx_jours_exclus_user_date on jours_exclus (user_id, 
 -- `intensite` (nullable) ajoutée le 2026-08-29 (Palier 7) : 'leger' | 'moyen'
 -- | 'abondant', saisie par bloc côté client — voir supabase/sql/regles_intensite_setup.sql.
 -- `symptomes` (nullable, text[]) ajoutée le 2026-08-30 (Palier 8) : clés
--- prédéfinies (PERIOD_SYMPTOMS dans src/lib/cycle.js) et/ou texte libre,
+-- prédéfinies (PERIOD_SYMPTOMS et HEAVY_FLOW_SIGNS dans src/lib/cycle.js) et/ou texte libre,
 -- saisie par jour depuis la page du jour — voir supabase/sql/regles_symptomes_setup.sql.
 create table if not exists regles (
   id uuid default gen_random_uuid() primary key,

@@ -7,6 +7,11 @@
 // push".
 export const CHANGELOG = [
   {
+    date: '2026-12-31',
+    title: 'Le fer au bon moment, et des signes à ne pas laisser passer',
+    description: "Dans « À combler aujourd'hui », l'app te prévient quand un repas apporte surtout du fer végétal sans vitamine C, ou avec du thé ou du café, et te propose un de tes favoris à ajouter. Dans tes rappels de compléments, elle signale un fer trop proche du calcium ou du magnésium. Pendant tes règles, tu peux noter trois signes de flux très abondant, et l'app te dit quand en parler à un médecin.",
+  },
+  {
     date: '2026-12-27',
     title: 'Une page du jour plus lisible',
     description: "Les étiquettes FODMAP, charge glycémique et anti-inflammatoire ne s'affichent plus à côté de tes aliments ni sous le nom de tes repas : les noms ont toute la place. Touche un aliment pour voir ses infos, et retrouve le détail de chaque repas dans les cartes de la page du jour.",

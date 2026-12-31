@@ -264,7 +264,14 @@ export const PERIOD_SYMPTOMS = [
   { key: 'dos', label: 'Douleurs de dos' },
   { key: 'acne', label: 'Acné' },
 ]
-export const PERIOD_SYMPTOM_LABEL = Object.fromEntries(PERIOD_SYMPTOMS.map(s => [s.key, s.label]))
+// Signes de règles très abondantes, proposés à part mais stockés eux aussi dans
+// `regles.symptomes` (aucune colonne en plus). Voir heavyPeriodNotice.
+export const HEAVY_FLOW_SIGNS = [
+  { key: 'protection_1h', label: 'Protection à changer toutes les 1 à 2 h' },
+  { key: 'gros_caillots', label: 'Caillots de plus de 2,5 cm' },
+  { key: 'double_protection', label: 'Double protection ou fuites la nuit' },
+]
+export const PERIOD_SYMPTOM_LABEL = Object.fromEntries([...PERIOD_SYMPTOMS, ...HEAVY_FLOW_SIGNS].map(s => [s.key, s.label]))
 export function symptomLabel(key) {
   return PERIOD_SYMPTOM_LABEL[key] || key
 }
@@ -446,6 +453,42 @@ export function estimatedIronLoss(days, intensiteByDate, window = 4) {
     .filter(v => v != null)
   if (!vals.length) return null
   return Math.round(vals.reduce((s, v) => s + v, 0) / vals.length)
+}
+
+// ── Règles abondantes : quand en parler à un médecin ───────────────────────
+// Repères du NHS : plus de 7 jours, protection à changer toutes les 1 à 2 h,
+// caillots de plus de 2,5 cm, double protection. S'y ajoute un flux noté
+// « abondant » sur au moins 2 des 3 derniers cycles. Valable aussi sous
+// contraception. Affiché pendant les règles et les 3 jours qui suivent.
+// Renvoie { reasons: string[], message } ou null ; ne pose pas de diagnostic.
+export const HEAVY_PERIOD_MAX_DAYS = 7
+export function heavyPeriodNotice(dateStr, days, { intensiteByDate = {}, symptomesByDate = {} } = {}, cfg) {
+  if (!mergeCycleSettings(cfg).enabled) return null
+  const blocks = periodBlocks((days || []).filter(d => d && d <= dateStr))
+  const block = blocks[blocks.length - 1]
+  if (!block || daysBetween(block.end, dateStr) > 3) return null
+
+  const reasons = []
+  if (block.length > HEAVY_PERIOD_MAX_DAYS) reasons.push(`tes règles durent depuis ${block.length} jours`)
+  const signs = new Set()
+  for (let d = block.start; d <= block.end; d = addDays(d, 1)) for (const s of symptomesByDate[d] || []) signs.add(s)
+  if (signs.has('protection_1h')) reasons.push('tu dois changer de protection toutes les 1 à 2 heures')
+  if (signs.has('gros_caillots')) reasons.push('tu as noté de gros caillots')
+  if (signs.has('double_protection')) reasons.push('une seule protection ne suffit pas')
+  const heavy = blocks.slice(-3).filter(b => {
+    for (let d = b.start; d <= b.end; d = addDays(d, 1)) if (intensiteByDate[d] === 'abondant') return true
+    return false
+  }).length
+  if (heavy >= 2) reasons.push(`ton flux a été abondant sur ${heavy} de tes 3 derniers cycles`)
+  if (!reasons.length) return null
+
+  if (daysBetween(block.end, dateStr) > 0 && block.length > HEAVY_PERIOD_MAX_DAYS) reasons[0] = `tes règles ont duré ${block.length} jours`
+  const list = reasons.length === 1 ? reasons[0] : `${reasons.slice(0, -1).join(', ')} et ${reasons[reasons.length - 1]}`
+  return {
+    reasons,
+    message: `${list.charAt(0).toUpperCase()}${list.slice(1)}. Parles-en à un médecin ou à une sage-femme : des règles abondantes se soignent et peuvent vider tes réserves de fer, ce qui se vérifie par une prise de sang (ferritine).`,
+    urgent: signs.has('protection_1h'),
+  }
 }
 
 // Pour la phase courante : les nutriments à privilégier, chacun avec les
