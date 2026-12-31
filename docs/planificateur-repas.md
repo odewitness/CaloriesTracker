@@ -699,6 +699,27 @@ calories, macros et vitamines. Avant, il ne coupait que les vitamines.
 manque (`rawValue` y recevait une clé au lieu d'un champ). Comportement laissé
 tel quel (`targetsMacros`) pour ne pas changer les plans habituels.
 
+### Semaine type (2026-12-31)
+
+Demande : suivre la semaine de sa fiche « Mon programme bien-être », **en option**
+(désactivée par défaut, plans identiques à avant tant qu'elle l'est).
+
+- `config.weekThemes = { enabled, days: [7 clés, lundi → dimanche] }`
+  (`src/lib/weekThemes.js`), réglé dans « Autres réglages > Semaine type ». Le
+  thème suit la vraie date du jour, pas le rang dans le plan.
+- Un thème demande un plat dans la journée (déjeuner d'abord ; « Volaille et
+  légumes secs » : un au déjeuner, un au dîner). « Végétarien » vaut pour tous les
+  repas, favoris ajoutés compris.
+- Une recette est reconnue par ses ingrédients (groupes du score
+  anti-inflammatoire, au moins une demi-portion). Viande ou poisson repérés aussi
+  par le nom ; dans le doute, pas « végétarien ».
+- Solveur (`themeGuard`) : le plat d'un jour à thème forme son propre groupe
+  (`Plat#poisson_gras`…), avec son vivier. Une recette imposée va d'abord au jour
+  de son thème, et passe même un jour végétarien.
+- Aucune recette pour un thème : plat choisi librement et avertissement.
+- Aperçu : thème sous la date ; « Remplacer par » met les recettes du thème en
+  premier, les autres sont marquées « hors thème du jour ».
+
 ---
 
 ## 8. Alertes / points de vigilance

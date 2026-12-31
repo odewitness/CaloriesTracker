@@ -22,6 +22,7 @@ import { RECIPE_CATEGORIES } from '../lib/recipeCategories'
 import Loader from './Loader'
 import PlannerRecipeRulesSheet from './PlannerRecipeRulesSheet'
 import PlannerHealthSection from './PlannerHealthSection'
+import { DAY_THEMES, WEEKDAYS, DEFAULT_WEEK, normalizeWeekThemes, themeOf } from '../lib/weekThemes'
 import FodmapPill, { FODMAP_LEVEL_STYLE } from './FodmapPill'
 import { GlPill } from './GlycemicPanel'
 import { NO_HEALTH, describeCriteria, describeItemHealth, checkHealth, describeFailure } from '../lib/plannerHealth'
@@ -440,18 +441,75 @@ function ModeCard({ active, icon, title, text, onClick }) {
   )
 }
 
+// Semaine type : un thème par jour, en option.
+function WeekThemesEditor({ weekThemes, onChange, countFor, hasPlat }) {
+  const isDefault = weekThemes.days.every((k, i) => k === DEFAULT_WEEK[i])
+  return (
+    <>
+      <ToggleRow
+        checked={weekThemes.enabled}
+        onChange={enabled => onChange({ ...weekThemes, enabled })}
+        label="Suivre un thème par jour"
+        hint="Le plan choisit au moins un plat du thème ce jour-là. Un jour végétarien vaut pour tous les repas."
+      />
+      {weekThemes.enabled && (
+        <>
+          {!hasPlat && (
+            <div style={{ display: 'flex', gap: 5, fontSize: 11.5, color: 'var(--amber)', fontWeight: 600, margin: '4px 0' }}>
+              <AlertTriangle size={12} style={{ flexShrink: 0, marginTop: 1 }} /> Aucun de tes repas ne contient de « Plat » : les thèmes n’auront pas d’effet.
+            </div>
+          )}
+          {WEEKDAYS.map((day, i) => {
+            const theme = themeOf(weekThemes.days[i])
+            const n = theme.needs.length ? countFor(theme.key) : null
+            return (
+              <div key={day} style={{ padding: '4px 0' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span style={{ width: 74, flexShrink: 0, fontSize: 12.5, fontWeight: 600 }}>{day}</span>
+                  <select
+                    className="input"
+                    value={theme.key}
+                    onChange={e => onChange({ ...weekThemes, days: weekThemes.days.map((k, j) => (j === i ? e.target.value : k)) })}
+                    style={{ flex: 1, minWidth: 0, fontSize: 13 }}
+                  >
+                    {DAY_THEMES.map(t => <option key={t.key} value={t.key}>{t.emoji ? `${t.emoji} ` : ''}{t.label}</option>)}
+                  </select>
+                </label>
+                {n != null && hasPlat && (
+                  <div style={{ fontSize: 11, marginLeft: 82, marginTop: 2, color: n === 0 ? 'var(--amber)' : 'var(--text-hint)', fontWeight: n === 0 ? 600 : 500 }}>
+                    {n === 0 ? 'Il manque une recette pour ce thème' : `${n} recette${n > 1 ? 's' : ''} possible${n > 1 ? 's' : ''}`}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+          {!isDefault && (
+            <button
+              onClick={() => onChange({ ...weekThemes, days: DEFAULT_WEEK })}
+              style={{ background: 'none', border: 'none', padding: '8px 0', fontSize: 12, fontWeight: 700, color: 'var(--green-dark)', fontFamily: 'var(--font)' }}
+            >
+              Remettre la semaine de départ
+            </button>
+          )}
+        </>
+      )}
+    </>
+  )
+}
+
 function ConfigView({ planner, savedPlans, onLoadPlan, onRenamePlan, onDeletePlan }) {
   const {
     config, baseMealConfig, excludedMeals, mealsOffInProfile, setConfig, setMealConfig, toggleMeal,
     setRecipeRule, clearRecipeRules, recettes, repasTypes,
-    possibleByCategory, pinnedByCategory, unplacedPinnedIds, countForHealth, healthProfiles, fodmapFailed, mealCount,
+    possibleByCategory, pinnedByCategory, unplacedPinnedIds, countForHealth, countForTheme, healthProfiles, fodmapFailed, mealCount,
   } = planner
   const excluded = new Set(excludedMeals)
   const randomMode = config.randomMode === true
   const [rulesOpen, setRulesOpen] = useState(false)
-  const [openSetting, setOpenSetting] = useState(null) // 'mode' | 'season' | 'time' | 'rules' | null
+  const [openSetting, setOpenSetting] = useState(null) // 'mode' | 'themes' | 'season' | 'time' | 'rules' | null
   const settingProps = (key) => ({ open: openSetting === key, onToggle: () => setOpenSetting(o => o === key ? null : key) })
   const health = config.health || NO_HEALTH
+  const weekThemes = normalizeWeekThemes(config.weekThemes)
 
   // Repas (inclus) qui utilisent chaque catégorie → « mêmes recettes que le
   // Dîner » sous une brique Plat du Déjeuner.
@@ -662,6 +720,19 @@ function ConfigView({ planner, savedPlans, onLoadPlan, onRenamePlan, onDeletePla
           </SettingRow>
 
           <SettingRow
+            title="Semaine type"
+            value={weekThemes.enabled ? 'Activée' : 'Désactivée'}
+            {...settingProps('themes')}
+          >
+            <WeekThemesEditor
+              weekThemes={weekThemes}
+              onChange={w => setConfig({ weekThemes: w })}
+              countFor={countForTheme}
+              hasPlat={plannedCategories.has('Plat')}
+            />
+          </SettingRow>
+
+          <SettingRow
             title="Saison"
             value={!config.season ? 'Toutes' : `${config.season}, ${config.seasonMode === 'filter' ? 'uniquement' : 'en priorité'}`}
             {...settingProps('season')}
@@ -806,7 +877,7 @@ function ItemEditor({ item, candidates, onSwap, onRemove, onBan, onSetPortions }
                   onClick={() => onSwap(c.id)}
                   style={{ display: 'block', width: '100%', textAlign: 'left', fontSize: 12, padding: '6px 6px', borderRadius: 5, background: 'var(--white)', border: 'none', fontFamily: 'var(--font)', marginBottom: 2, color: 'var(--text)' }}
                 >
-                  {c.nom}
+                  {c.nom}{c.offTheme && <span style={{ color: 'var(--text-hint)', fontSize: 11 }}> · hors thème du jour</span>}
                 </button>
               ))}
             </div>
@@ -1072,6 +1143,9 @@ function PreviewView({
               {dayAllLocked ? <Lock size={13} /> : <LockOpen size={13} />}
             </button>
           </div>
+          {day.theme && (
+            <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--text-muted)', marginTop: 2 }}>{themeOf(day.theme).emoji} {themeOf(day.theme).label}</div>
+          )}
           {dayMacrosOpen && (
             <div style={{ margin: '8px 0 2px' }}>
               <MacroRow totals={day.totals} target={day.target} />
@@ -1144,7 +1218,7 @@ function PreviewView({
               )})}
               {m.skipped?.length > 0 && (
                 <div style={{ fontSize: 11, color: 'var(--text-hint)', padding: '3px 4px', lineHeight: 1.4 }}>
-                  Sans {m.skipped.join(' ni ').toLowerCase()} : rien ne tenait sous tes critères avec le reste du repas.
+                  Sans {m.skipped.join(' ni ').toLowerCase()} : {themeOf(day.theme).allDay ? 'rien ne convenait à tes réglages ce jour-là.' : 'rien ne tenait sous tes critères avec le reste du repas.'}
                 </div>
               )}
               {overLimits.length > 0 && (
@@ -1416,7 +1490,9 @@ export default function MealPlannerModal({ onClose, onApplied, defaultStartDate,
   const handleBanItem = (di, meal, ii) => {
     const it = planner.plan?.days[di]?.meals.find(m => m.meal === meal)?.items[ii]
     if (!it) return
-    const alts = planner.swapCandidates(di, meal, ii)
+    const all = planner.swapCandidates(di, meal, ii)
+    const onTheme = all.filter(c => !c.offTheme)
+    const alts = onTheme.length ? onTheme : all
     planner.setRecipeRule(it.id, 'banned')
     if (alts.length) planner.swapItem(di, meal, ii, alts[Math.floor(Math.random() * alts.length)].id)
     else planner.removeItem(di, meal, ii)

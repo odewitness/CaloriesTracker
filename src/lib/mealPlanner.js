@@ -14,6 +14,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { filterBySeasons } from './seasons'
+import { isMeatlessFood } from './weekThemes'
 import {
   getCategoryLabel, getPortion, rawValue, getNutrientGaps, getGapAmount, gapCoverage, CLAIM_MICRO_FIELDS,
 } from './ciqualExplorer'
@@ -184,8 +185,7 @@ export function dishKey(nom) {
 
 // Candidats d'un tirage. `recentDishes` : plats récents, du plus récent au plus
 // ancien. Les plus anciens reviennent d'abord s'il ne reste pas assez de choix.
-export function varietyPool(vivier, { recentDishes = [], wanted = 1, rng }) {
-  const min = Math.max(VARIETY_MIN_CANDIDATES, wanted * 4)
+export function varietyPool(vivier, { recentDishes = [], wanted = 1, rng, min = Math.max(VARIETY_MIN_CANDIDATES, wanted * 4) }) {
   if (vivier.length <= min) return vivier
   const rank = new Map(recentDishes.map((k, i) => [k, i]))
   const fresh = vivier.filter(c => !rank.has(dishKey(c.nom)))
@@ -746,6 +746,12 @@ function leftoverPortionPenalty(dayList, recettesById, templatesById) {
   return LEFTOVER_PORTION_WEIGHT * pen
 }
 
+// Besoins de la semaine type, pour les avertissements (voir weekThemes.js).
+const THEME_NEED_LABEL = {
+  vegetarien: 'Végétarien', poisson_gras: 'Poisson gras', poisson_maigre: 'Poisson maigre ou fruits de mer',
+  oeufs: 'Œufs', volaille: 'Volaille', legumineuses: 'Légumes secs',
+}
+
 // ── Construction du plan ───────────────────────────────────────────────────
 
 /**
@@ -769,6 +775,8 @@ function leftoverPortionPenalty(dayList, recettesById, templatesById) {
  * @param {Array<string>} [p.bannedIds]  recettes / repas types interdits : exclus de tous les viviers, même imposées.
  * @param {object|null} [p.healthGuard]  critères santé (createHealthGuard, plannerHealth.js) : filtrent les viviers,
  *                                   bornent les portions et les aliments « en + ». Une recette imposée passe quand même.
+ * @param {object|null} [p.themeGuard]  semaine type (createThemeGuard, weekThemes.js) : impose le thème du jour
+ *                                   aux plats. Un jour sans recette adaptée reste libre, avec un avertissement.
  * @param {Array<string>} [p.recentIds]  recettes des derniers plans générés, de la plus récente à la plus
  *                                   ancienne : écartées tant qu'il reste assez d'autres choix (varietyPool).
  * @param {object} [p.options]       { seasonMode:'bonus'|'filter', seed:number, strictness:'strict'|'normal'|'loose', randomMode:boolean }
@@ -786,7 +794,7 @@ export function buildMealPlan(p) {
     days, people = 1, season = null, mealConfig, recettes = [], repasTypes = [],
     favorites = [], mealTargets = {}, goalFibres = 0, includeRepasTypes = true,
     maxCookMinutes = null, addFoods = true, fillMicros = true, allowDoublePortions = true,
-    settings = {}, options = {}, locked = {}, bannedIds = [], healthGuard = null, recentIds = [],
+    settings = {}, options = {}, locked = {}, bannedIds = [], healthGuard = null, themeGuard = null, recentIds = [],
   } = p
   const seasonMode = options.seasonMode === 'filter' ? 'filter' : 'bonus'
   const vivierCtx = { recettes, repasTypes, season, seasonMode, includeRepasTypes, maxCookMinutes, bannedIds, healthGuard }
@@ -828,6 +836,56 @@ export function buildMealPlan(p) {
     })
   }
 
+  // Semaine type : le plat d'un jour à thème a son propre groupe (vivier et pool
+  // réduits aux recettes du thème) ; pour la recherche, c'est un groupe de plus.
+  const groupCat = Object.fromEntries(Object.keys(groupSlots).map(k => [k, k]))
+  const groupNeed = {}
+  const themedKeyAt = {}   // `${d}|${meal}|${si}` -> groupe à thème
+  const slotKeyAt = (d, meal, si, slot) => themedKeyAt[`${d}|${meal}|${si}`] || slotGroupKey(slot)
+  const dayThemeKeys = {}  // d -> thème réellement appliqué
+  const meatlessDays = new Set()
+  const freeSlots = {}     // groupe -> nombre de repas à servir sur la période
+  if (themeGuard) {
+    const mainSlots = ['Déjeuner', 'Dîner', ...meals.filter(m => m !== 'Déjeuner' && m !== 'Dîner')]
+      .flatMap(meal => (groupSlots.Plat || []).filter(e => e.meal === meal))
+    const firstPerMeal = mainSlots.filter((e, i) => mainSlots.findIndex(x => x.meal === e.meal) === i)
+    const plats = mainSlots.length ? buildVivier('Plat', vivierCtx) : []
+    const covered = (need) => plats.some(c => themeGuard.ok(c.id, need))
+    for (let d = 0; d < days; d++) {
+      const theme = themeGuard.themeAt(d)
+      if (!theme.needs.length) continue
+      const wanted = theme.allDay
+        ? mainSlots.map(e => [e, theme.needs[0]])
+        : firstPerMeal.slice(0, theme.needs.length).map((e, i) => [e, theme.needs[i]])
+      const missing = wanted.find(([, need]) => !covered(need))?.[1]
+      if (missing) {
+        const msg = `Semaine type : aucune de tes recettes ne convient au thème « ${THEME_NEED_LABEL[missing]} » avec tes réglages. Ce plat est choisi librement.`
+        if (!warnings.includes(msg)) warnings.push(msg)
+      }
+      const applied = wanted.filter(([, need]) => covered(need))
+      for (const [entry, need] of applied) {
+        const key = `Plat#${need}`
+        groupCat[key] = 'Plat'
+        groupNeed[key] = need
+        themedKeyAt[`${d}|${entry.meal}|${entry.si}`] = key
+        ;(groupSlots[key] = groupSlots[key] || []).push(entry)
+      }
+      if (!applied.length) continue
+      dayThemeKeys[d] = theme.key
+      if (theme.allDay) meatlessDays.add(d)
+    }
+    for (let d = 0; d < days; d++) {
+      for (const meal of meals) (mealConfig[meal] || []).forEach((slot, si) => {
+        const key = slotKeyAt(d, meal, si, slot)
+        freeSlots[key] = (freeSlots[key] || 0) + 1
+      })
+    }
+  }
+  const meatlessOk = (d, id) => !meatlessDays.has(d) || themeGuard.ok(id, 'vegetarien')
+  // Groupes à thème d'abord : le vivier général évite ensuite leurs plats.
+  const groupKeys = Object.keys(groupSlots).filter(k => !themeGuard || freeSlots[k])
+    .sort((a, b) => (groupNeed[b] ? 1 : 0) - (groupNeed[a] ? 1 : 0))
+
   // Écarte les autres versions des plats déjà pris, sauf s'il ne reste qu'elles.
   const withoutSameDish = (cands, taken) => {
     const dishes = new Set(taken.map(c => dishKey(c.nom)))
@@ -842,18 +900,32 @@ export function buildMealPlan(p) {
   const drawScored = {}   // categorie -> pareil, réduit aux candidats de ce tirage (varietyPool)
   const picks = {}        // categorie -> [candidate,...] (pool partagé par les slots de la catégorie)
   const pinnedByKey = {}  // categorie -> Set d'ids épinglés (jamais remplacés en recherche locale)
-  for (const [key, entries] of Object.entries(groupSlots)) {
-    const viv = buildVivier(key, vivierCtx)
+  // Plats déjà tirés par les autres groupes de la même catégorie.
+  const siblings = (key) => (themeGuard ? groupKeys.filter(k => k !== key && groupCat[k] === groupCat[key]).flatMap(k => picks[k] || []) : [])
+  for (const key of groupKeys) {
+    const entries = groupSlots[key]
+    const cat = groupCat[key]
+    const need = groupNeed[key]
+    const viv = buildVivier(cat, vivierCtx).filter(c => !need || themeGuard.ok(c.id, need))
     viviers[key] = viv
 
     // Recettes imposées pour ce groupe (une ou plusieurs briques de même
     // catégorie mutualisent leur pinnedIds), reprises même si le vivier les a
     // écartées (saison stricte / temps de cuisine).
-    const wantPinned = new Set(entries.flatMap(e => e.slot.pinnedIds || []).filter(id => !bannedSet.has(id)))
+    let wantPinned = new Set(entries.flatMap(e => e.slot.pinnedIds || []).filter(id => !bannedSet.has(id)))
+    // Semaine type : une recette imposée va d'abord au jour de son thème.
+    if (themeGuard) {
+      const placed = new Set(siblings(key).map(c => c.id))
+      const left = [...wantPinned].filter(id => !placed.has(id) && (!need || themeGuard.ok(id, need)))
+      if (!need && left.length > freeSlots[key]) {
+        warnings.push('Semaine type : il ne reste pas assez de repas libres pour toutes tes recettes imposées. Passe un jour en « Libre » pour leur faire de la place.')
+      }
+      wantPinned = new Set(need ? left.slice(0, freeSlots[key]) : left)
+    }
     const chosen = []
     for (const id of wantPinned) {
       const fc = viv.find(c => c.id === id) || candidateFromId(id, vivierCtx)
-      if (fc && healthGuard && !fc.limits) fc.limits = healthGuard.check(id, key)
+      if (fc && healthGuard && !fc.limits) fc.limits = healthGuard.check(id, cat)
       if (fc && !chosen.some(x => x.id === fc.id)) chosen.push(fc)
     }
     pinnedByKey[key] = new Set(chosen.map(c => c.id))
@@ -861,10 +933,10 @@ export function buildMealPlan(p) {
     if (!viv.length && !chosen.length) {
       warnings.push(
         healthGuard
-          ? `Aucune recette « ${key} » ne passe tes critères santé : cet élément manque dans le plan. Assouplis un critère ou impose une recette.`
+          ? `Aucune recette « ${cat} » ne passe tes critères santé : cet élément manque dans le plan. Assouplis un critère ou impose une recette.`
           : maxCookMinutes
-          ? `Aucune recette « ${key} » sous ${maxCookMinutes} min — augmente le temps de cuisine max ou impose une recette.`
-          : `Aucune recette disponible pour « ${key} ».`,
+          ? `Aucune recette « ${cat} » sous ${maxCookMinutes} min — augmente le temps de cuisine max ou impose une recette.`
+          : `Aucune recette disponible pour « ${cat} ».`,
       )
       picks[key] = []
       continue
@@ -877,7 +949,7 @@ export function buildMealPlan(p) {
     // ou trop légère pour la cible n'est plus écartée si une demi ou une double
     // part la rapproche. Pour les autres catégories, pénalité si la portion
     // dépasse déjà la cible (le solveur ne peut pas les ajuster).
-    const scaleEligible = PORTION_SCALE_CATEGORIES.has(key)
+    const scaleEligible = PORTION_SCALE_CATEGORIES.has(cat)
     // Mode aléatoire : pas de note macro, tous les candidats pèsent pareil.
     const allScored = (randomMode ? viv.map(c => ({ c, dist: 0 })) : viv
       .map(c => {
@@ -892,16 +964,18 @@ export function buildMealPlan(p) {
     vivierScored[key] = allScored
     // Il faut au moins autant de recettes différentes que d'imposées.
     const nWanted = Math.max(...entries.map(e => e.slot.nbDifferentes || 1))
-    const n = Math.max(1, nWanted, chosen.length)
-    const drawIds = randomMode ? null : new Set(varietyPool(viv, { recentDishes, wanted: n, rng }).map(c => c.id))
+    const n = Math.max(1, themeGuard ? Math.min(need ? Infinity : nWanted, freeSlots[key]) : nWanted, chosen.length)
+    const drawIds = randomMode ? null : new Set(varietyPool(viv, { recentDishes, wanted: n, rng, ...(need && { min: n * 2 + 1 }) }).map(c => c.id))
     const scored = drawIds ? allScored.filter(x => drawIds.has(x.c.id)) : allScored
     drawScored[key] = scored
     // Peu de choix dans cette catégorie → le plan a peu de marge pour ajuster.
-    if (healthGuard && viv.length < n) {
-      warnings.push(`Seulement ${viv.length} recette${viv.length > 1 ? 's' : ''} « ${key} » avec tes critères : tu les verras plusieurs fois.`)
+    if (need) {
+      if (viv.length < n) warnings.push(`Semaine type : seulement ${viv.length} recette${viv.length > 1 ? 's' : ''} pour le thème « ${THEME_NEED_LABEL[need]} », le même plat reviendra dans la semaine.`)
+    } else if (healthGuard && viv.length < n) {
+      warnings.push(`Seulement ${viv.length} recette${viv.length > 1 ? 's' : ''} « ${cat} » avec tes critères : tu les verras plusieurs fois.`)
     } else if (!randomMode && !healthGuard && viv.length >= 1 && viv.length < n + 2) {
       warnings.push(
-        `Peu de recettes « ${key} » (${viv.length}) — le plan a peu de marge pour coller aux calories. En ajouter quelques-unes, plutôt légères, améliorera le résultat.`,
+        `Peu de recettes « ${cat} » (${viv.length}) — le plan a peu de marge pour coller aux calories. En ajouter quelques-unes, plutôt légères, améliorera le résultat.`,
       )
     }
     const poolSize = randomMode
@@ -910,7 +984,7 @@ export function buildMealPlan(p) {
     const cpool = scored.slice(0, poolSize).map(x => x.c).filter(c => !chosen.some(x => x.id === c.id))
     while (chosen.length < n && cpool.length) {
       const cand = pickWeighted(
-        withoutSameDish(cpool.filter(c => !chosen.some(x => x.id === c.id)), chosen),
+        withoutSameDish(cpool.filter(c => !chosen.some(x => x.id === c.id)), [...chosen, ...siblings(key)]),
         // Mode aléatoire : tirage uniforme, sauf les recettes de la saison
         // choisie qui pèsent double (saison « en priorité »).
         randomMode
@@ -922,6 +996,14 @@ export function buildMealPlan(p) {
       chosen.push(cand)
     }
     picks[key] = chosen
+  }
+
+  // Pas de viande ni de poisson en complément un jour végétarien.
+  const meatlessFoods = new Map()
+  const foodsOn = (d, list) => {
+    if (!meatlessDays.has(d)) return list
+    if (!meatlessFoods.has(list)) meatlessFoods.set(list, list.filter(isMeatlessFood))
+    return meatlessFoods.get(list)
   }
 
   const mealScore = (totals, target) =>
@@ -1003,12 +1085,13 @@ export function buildMealPlan(p) {
         let outsidePool = 0
         // Le plat se choisit avant le dessert, quel que soit l'ordre des réglages :
         // c'est le dessert qui s'adapte à ce qu'il reste sous les critères.
-        for (const slot of healthGuard ? slotsBySize(slots) : slots) placeSlot(slot)
+        for (const slot of healthGuard ? slotsBySize(slots) : slots) placeSlot(slot, slots.indexOf(slot))
         items.sort((a, b) => slots.indexOf(a.slot) - slots.indexOf(b.slot))
         for (const it of items) delete it.slot
 
-        function placeSlot(slot) {
-          const key = slotGroupKey(slot)
+        function placeSlot(slot, si) {
+          const key = slotKeyAt(d, meal, si, slot)
+          const cat = groupCat[key]
           const pool = picks[key]
           if (!pool || !pool.length) return
           const cur = groupCursor[key] || 0
@@ -1029,21 +1112,27 @@ export function buildMealPlan(p) {
               || (viviers[key] || []).find(c => !usedRecipeIds.has(c.id))
             if (alt) cand = alt
           }
+          // Jour végétarien : vaut aussi pour le petit-déjeuner, l'accompagnement…
+          if (!meatlessOk(d, cand.id) && !pinnedByKey[key]?.has(cand.id)) {
+            const ok = (c) => !usedRecipeIds.has(c.id) && meatlessOk(d, c.id)
+            cand = pool.find(ok) || (viviers[key] || []).find(ok)
+            if (!cand) { skipped.push(cat); return }
+          }
           // Critères santé jugés sur le repas entier : si cet élément fait
           // dépasser le repas (plat + dessert), on en prend un autre qui passe,
           // d'abord parmi ceux déjà tirés, sinon il n'y en a pas à ce repas.
           // Une recette imposée reste.
           if (items.length && !pinnedByKey[key]?.has(cand.id) && !fitsMeal([...items, asItem(cand)])) {
-            const ok = (c) => !usedRecipeIds.has(c.id) && fitsMeal([...items, asItem(c)])
+            const ok = (c) => !usedRecipeIds.has(c.id) && meatlessOk(d, c.id) && fitsMeal([...items, asItem(c)])
             const inPool = pool.find(ok)
             cand = inPool || (drawScored[key].find(x => ok(x.c)) || vivierScored[key].find(x => ok(x.c)))?.c
-            if (!cand) { skipped.push(key); return }
+            if (!cand) { skipped.push(cat); return }
             if (!inPool) outsidePool++
           }
           usedRecipeIds.add(cand.id)
           items.push({
             kind: cand.kind, id: cand.id, nom: cand.nom,
-            categorie: key, // = catégorie du slot, sert au remplacement de brique
+            categorie: cat, // = catégorie du slot, sert au remplacement de brique
             portions: 1,
             portionG: cand.macros._portionG || null,
             macros: { ...cand.macros },
@@ -1083,7 +1172,7 @@ export function buildMealPlan(p) {
           lip: target.lip - recipeTotals.lip,
           fibres: target.fibres - recipeTotals.fibres,
         }
-        const addons = randomMode || !addFoods ? [] : fillWithAddons(residual, target, addonFoodsFor(meal), rng, usedAddonKeys, healthGuard, items)
+        const addons = randomMode || !addFoods ? [] : fillWithAddons(residual, target, foodsOn(d, addonFoodsFor(meal)), rng, usedAddonKeys, healthGuard, items)
         for (const a of addons) usedAddonKeys.add(foodKey(a.food))
         const allItems = [...items, ...addons]
         const totals = allItems.reduce((acc, it) => addMacros(acc, it.macros), { ...EMPTY_MACROS })
@@ -1107,7 +1196,7 @@ export function buildMealPlan(p) {
         const hostMeals = dayMeals.filter(m => !lockedNames.has(m.meal))
         const dayKcalTarget = meals.reduce((s, mm) => s + mealTargetWithFibres(mealTargets, mm, goalFibres).kcal, 0)
         const dayKcalSoFar = dayMeals.reduce((s, m) => s + m.totals.kcal, 0)
-        fillDayMicros(dayMicros, hostMeals, foods, settings, rng, usedAddonKeys, dayKcalTarget - dayKcalSoFar, healthGuard)
+        fillDayMicros(dayMicros, hostMeals, foodsOn(d, foods), settings, rng, usedAddonKeys, dayKcalTarget - dayKcalSoFar, healthGuard)
       }
 
       const dayTarget = meals.reduce((acc, m) => addMacros(acc, mealTargetWithFibres(mealTargets, m, goalFibres)), { ...EMPTY_MACROS })
@@ -1120,7 +1209,7 @@ export function buildMealPlan(p) {
         repeatPenalty = 0.25 * cur.filter(id => prev.has(id)).length
       }
       dayList.push({
-        dayIndex: d, meals: dayMeals, target: dayTarget, totals: dayTotals,
+        dayIndex: d, ...(dayThemeKeys[d] && { theme: dayThemeKeys[d] }), meals: dayMeals, target: dayTarget, totals: dayTotals,
         score: dayMeals.reduce((s, m) => s + m.score, 0) + repeatPenalty
           + (healthGuard ? GL_ZONE_WEIGHT * healthGuard.dayGlShortfall(dayMeals.flatMap(m => m.items)) : 0),
       })
@@ -1158,7 +1247,7 @@ export function buildMealPlan(p) {
   // `idx` : position à remplacer, dont l'autre version reste permise.
   const altsFor = (key, pool, idx) => withoutSameDish(
     (drawScored[key] || []).map(x => x.c).filter(c => !pool.some(p => p.id === c.id)),
-    pool.filter((_, i) => i !== idx),
+    [...pool.filter((_, i) => i !== idx), ...siblings(key)],
   )
   const freeIdxFor = (key, pool) => pool
     .map((_, i) => i)
@@ -1214,7 +1303,7 @@ export function buildMealPlan(p) {
   const skippedCount = {}
   for (const m of dayList.flatMap(d => d.meals)) for (const cat of m.skipped || []) skippedCount[cat] = (skippedCount[cat] || 0) + 1
   for (const [cat, n] of Object.entries(skippedCount)) {
-    warnings.push(`« ${cat} » absent de ${n} repas : avec le reste du repas, aucune recette ne tenait sous tes critères santé.`)
+    warnings.push(`« ${cat} » absent de ${n} repas : ${healthGuard ? 'avec le reste du repas, aucune recette ne tenait sous tes critères santé' : 'aucune recette ne convenait à ton jour végétarien'}.`)
   }
 
   const weekTargets = dayList.reduce((acc, d) => addMacros(acc, d.target), { ...EMPTY_MACROS })

@@ -8,6 +8,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-31',
+    title: 'Ta semaine type dans le planificateur',
+    description: "Si tu veux, le planificateur peut maintenant suivre un thème par jour : végétarien le lundi, poisson gras le mardi, œufs le mercredi… Dans « Autres réglages », ouvre « Semaine type » et active-la, puis change les jours comme tu veux. Tu vois combien de tes recettes conviennent à chaque thème. Tant que tu ne l'actives pas, rien ne change.",
+  },
+  {
+    date: '2026-12-31',
     title: 'Des alertes « trop » plus justes sur tes vitamines',
     description: "L'app te prévient maintenant plus tôt si tu prends trop de vitamine B6, de sélénium ou de magnésium en complément. Et elle ne s'inquiète plus pour rien quand ta vitamine A vient des carottes ou ta B9 des légumes verts. Touche une vitamine ou un minéral dans « Détail nutritionnel » pour lire sa limite.",
   },

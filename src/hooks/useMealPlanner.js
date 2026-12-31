@@ -19,6 +19,7 @@ import {
   NO_HEALTH, HEALTH_MINERALS, normalizeHealth, hasHealthCriteria, createHealthGuard, healthProfile,
   recettePortionRows, repasTypePortionRows, checkHealth,
 } from '../lib/plannerHealth'
+import { NO_WEEK_THEMES, normalizeWeekThemes, themesForPlan, recipeNeeds, createThemeGuard, themeOf } from '../lib/weekThemes'
 import { useGlycemicContext } from './useGlycemic'
 import { useInflammationContext } from './useInflammation'
 import { useRowsFodmap } from './useFodmapProfile'
@@ -99,7 +100,7 @@ function normalizeConfig(c) {
     ]))
   }
   const banned = new Set(c.bannedIds || [])
-  return { ...c, mealConfig, pinnedIds: [...pinned].filter(id => !banned.has(id)), health: normalizeHealth(c.health) }
+  return { ...c, mealConfig, pinnedIds: [...pinned].filter(id => !banned.has(id)), health: normalizeHealth(c.health), weekThemes: normalizeWeekThemes(c.weekThemes) }
 }
 
 // Place chaque recette imposée dans la brique de SA catégorie : la première de
@@ -214,6 +215,12 @@ function useHealthProfiles(recettes, ingredientsByRecette, repasTypes, favorites
     return out
   }, [loading, rowsById, recettesById, templatesById, glCtx, inflammationCtx, fodmapProfileOf])
 
+  // Thèmes de la semaine type que chaque recette peut couvrir.
+  const themeNeeds = useMemo(
+    () => new Map(loading ? [] : [...rowsById].map(([id, rows]) => [id, recipeNeeds(rows, inflammationCtx)])),
+    [loading, rowsById, inflammationCtx],
+  )
+
   const foodProfileOf = useMemo(() => {
     const cache = new Map()
     return (food) => {
@@ -226,7 +233,7 @@ function useHealthProfiles(recettes, ingredientsByRecette, repasTypes, favorites
     }
   }, [glCtx, inflammationCtx, fodmapProfileOf])
 
-  return { profiles, foodProfileOf, loading, fodmapFailed }
+  return { profiles, themeNeeds, foodProfileOf, loading, fodmapFailed }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -246,7 +253,7 @@ export function useMealPlanner({ defaultStartDate } = {}) {
   )
 
   const {
-    profiles: healthProfiles, foodProfileOf, loading: loadingHealth, fodmapFailed,
+    profiles: healthProfiles, themeNeeds, foodProfileOf, loading: loadingHealth, fodmapFailed,
   } = useHealthProfiles(recettesWithMicros, ingredientsByRecette, repasTypes, favorites)
 
   const dataLoading = loadingHealth || loadingMicros || loadingRecipes || loadingTemplates || loadingFav || loadingSettings
@@ -274,6 +281,7 @@ export function useMealPlanner({ defaultStartDate } = {}) {
     bannedIds: [],        // recettes / repas types interdits (jamais tirés)
     pinnedIds: [],        // recettes / repas types imposés (forcément dans le plan)
     health: NO_HEALTH,    // critères santé : { gl, fodmap, inflammation, minerals }, voir plannerHealth.js
+    weekThemes: NO_WEEK_THEMES, // semaine type : un thème par jour, désactivée par défaut (weekThemes.js)
     mealConfig: null,     // rempli au premier rendu utile (voir effectiveConfig)
     excludedMeals: [],    // repas exclus de CE plan (sans toucher meal_enabled global)
     forcedMeals: [],      // Collation désactivée dans le profil mais incluse dans CE plan
@@ -367,6 +375,17 @@ export function useMealPlanner({ defaultStartDate } = {}) {
   const possibleCount = useMemo(
     () => new Set(Object.values(possibleByCategory).flat()).size,
     [possibleByCategory],
+  )
+
+  // Semaine type : combien de plats possibles conviennent à chaque thème.
+  const countForTheme = useCallback((key) => {
+    const { needs } = themeOf(key)
+    const plats = possibleByCategory.Plat || []
+    return Math.min(...needs.map(need => plats.filter(id => themeNeeds.get(id)?.has(need)).length))
+  }, [possibleByCategory, themeNeeds])
+  const themeGuard = useMemo(
+    () => createThemeGuard(themesForPlan(config.weekThemes, config.startDateStr, config.days), id => themeNeeds.get(id)),
+    [config.weekThemes, config.startDateStr, config.days, themeNeeds],
   )
 
   // ── Plan généré ─────────────────────────────────────────────────────────
@@ -475,12 +494,13 @@ export function useMealPlanner({ defaultStartDate } = {}) {
       allowDoublePortions: config.allowDoublePortions !== false,
       bannedIds: config.bannedIds || [],
       healthGuard,
+      themeGuard,
       recentIds,
       settings,
       options: { seasonMode: config.seasonMode, seed, strictness: config.macroStrictness, randomMode: config.randomMode === true },
       locked,
     })
-  }, [config, effectiveMealConfig, mealTargets, recettesWithMicros, repasTypes, favorites, settings, plan, lockedKeys, healthGuard])
+  }, [config, effectiveMealConfig, mealTargets, recettesWithMicros, repasTypes, favorites, settings, plan, lockedKeys, healthGuard, themeGuard])
 
   const runGenerate = useCallback((baseSeed) => {
     setGenerating(true)
@@ -566,6 +586,12 @@ export function useMealPlanner({ defaultStartDate } = {}) {
       day.meals.flatMap(m => m.items.filter(x => x.kind !== 'ajout').map(x => x.id)),
     )
     const others = day.meals[mi].items.filter((_, i) => i !== itemIndex)
+    // Semaine type : ce que cet élément apporte au thème du jour, et que rien
+    // d'autre ce jour-là ne couvre (jour végétarien : toujours).
+    const theme = themeOf(day.theme)
+    const restIds = [...usedToday].filter(id => id !== it.id)
+    const need = theme.needs.find(n => theme.allDay
+      || (themeNeeds.get(it.id)?.has(n) && !restIds.some(id => themeNeeds.get(id)?.has(n))))
     return buildVivier(it.categorie, {
       recettes, repasTypes, season: config.season, seasonMode: config.seasonMode,
       includeRepasTypes: config.includeRepasTypes !== false,
@@ -576,9 +602,9 @@ export function useMealPlanner({ defaultStartDate } = {}) {
       .filter(c => c.id !== it.id && !usedToday.has(c.id))
       // Avec le reste du repas, pas seulement prise seule.
       .filter(c => !healthGuard || !others.length || healthGuard.fitsMeal([...others, { kind: c.kind, id: c.id, portions: 1 }]))
-      .map(c => ({ id: c.id, nom: c.nom, kind: c.kind }))
-      .sort((a, b) => a.nom.localeCompare(b.nom, 'fr'))
-  }, [plan, recettes, repasTypes, config.season, config.seasonMode, config.includeRepasTypes, config.maxCookMinutes, config.bannedIds, healthGuard])
+      .map(c => ({ id: c.id, nom: c.nom, kind: c.kind, offTheme: !!need && !themeNeeds.get(c.id)?.has(need) }))
+      .sort((a, b) => a.offTheme - b.offTheme || a.nom.localeCompare(b.nom, 'fr'))
+  }, [plan, recettes, repasTypes, config.season, config.seasonMode, config.includeRepasTypes, config.maxCookMinutes, config.bannedIds, healthGuard, themeNeeds])
 
   const swapItem = useCallback((dayIndex, meal, itemIndex, candidateId) => {
     const rec = recettes.find(r => r.id === candidateId)
@@ -756,6 +782,7 @@ export function useMealPlanner({ defaultStartDate } = {}) {
     healthProfiles,
     foodProfileOf,
     countForHealth,
+    countForTheme,
     fodmapFailed,
     mealCount,
     // plan
