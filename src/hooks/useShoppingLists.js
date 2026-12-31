@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
+import { dishNameForItem } from '../lib/shoppingDishes'
 
 const normalize = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim()
 
@@ -243,7 +244,7 @@ export function useShoppingListItems(listeId) {
   // planifié, on résout la catégorie comme pour une recette / un repas type,
   // puis addItems() fait la fusion : un même aliment présent dans plusieurs
   // repas de la plage devient UNE ligne, grammages additionnés, avec le nom de
-  // chaque repas d'origine listé dessous. plannedMeals : lignes repas_planifies
+  // chaque plat qui le contient listé dessous (dishNameForItem). plannedMeals : lignes repas_planifies
   // ({ nom, items }). ───────────────────────────────────────────────────────
   // `multiplier` : facteur appliqué aux grammages (ex. nombre de personnes du
   // planificateur de repas — les repas planifiés sont stockés pour 1 portion).
@@ -285,11 +286,11 @@ export function useShoppingListItems(listeId) {
               food_source: ing.food_source,
               food_ref_id: ing.food_ref_id,
               qty_g: ing.qty_g != null ? ing.qty_g * f : null,
-              _repasNom: repas.nom,
+              _platNom: dishNameForItem(repas, it),
             })
           }
         } else {
-          flat.push({ ...it, _repasNom: repas.nom })
+          flat.push({ ...it, _platNom: dishNameForItem(repas, it) })
         }
       }
     }
@@ -301,7 +302,7 @@ export function useShoppingListItems(listeId) {
       qty_g: i.qty_g != null ? i.qty_g * multiplier : null,
       food_source: i.food_source,
       food_ref_id: i.food_ref_id,
-      recetteNom: i._repasNom,
+      recetteNom: i._platNom,
     }))
     return addItems(toAdd)
   }

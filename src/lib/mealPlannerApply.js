@@ -133,13 +133,19 @@ export function planToPlannedRows(plan, ctx) {
       let briqueCount = 0
       let addonCount = 0
       let soloSource = null
+      const hasDish = meal.items.some(it => it.kind !== 'ajout')
 
       for (const it of meal.items) {
         if (it.kind === 'ajout') {
           addonCount++
           const scaled = scaleFood(it.food, it.qty_g)
           const ref = cleanRef(scaled.food_ref_id)
-          items.push({ ...scaled, food_ref_id: ref, food_source: ref ? scaled.food_source : null })
+          items.push({
+            ...scaled, food_ref_id: ref, food_source: ref ? scaled.food_source : null,
+            // Aliment à côté d'un plat : la liste de courses ne doit pas citer
+            // ce plat dessous (voir shoppingDishes.js).
+            ...(hasDish ? { source_nom: null } : {}),
+          })
         } else if (it.kind === 'recette') {
           briqueCount++
           briqueNames.push(it.nom)
@@ -174,7 +180,7 @@ export function planToPlannedRows(plan, ctx) {
           // à la branche recette).
           const factor = (parts > 0 ? 1 / parts : 1) * portions
           for (const tit of (tpl?.items || [])) {
-            items.push(scaleAbsoluteItem(tit, factor))
+            items.push({ ...scaleAbsoluteItem(tit, factor), source_nom: it.nom })
           }
           soloSource = { source_type: 'repas_type', source_id: it.id }
         }

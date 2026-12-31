@@ -8,6 +8,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-31',
+    title: 'Le bon plat sous chaque article de ta liste de courses',
+    description: "Quand tu génères ta liste à partir de tes repas prévus, tu vois sous chaque article seulement les plats qui en contiennent : la coriandre affiche le chili con carne, mais pas le mug cake prévu au même repas. Pour corriger une liste déjà faite, vide-la et génère-la à nouveau.",
+  },
+  {
+    date: '2026-12-31',
     title: 'Tes traitements prescrits ne sont plus signalés comme un excès',
     description: "Si ton médecin t'a prescrit un complément, par exemple du fer, touche-le dans ta page du jour et active « Prescrit par mon médecin ». Sa dose reste comptée, mais ne déclenche plus d'alerte de dépassement. Le reste de tes apports est toujours surveillé.",
   },
