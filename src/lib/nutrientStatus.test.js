@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { VITAMIN_FIELDS, MINERAL_FIELDS } from './nutrients'
-import { getFieldStatus, getLimitValue, limitNote } from './nutrientStatus'
+import { getFieldStatus, getLimitValue, limitNote, prescribedPart } from './nutrientStatus'
+import { mergeReminder } from './complementReminders'
 import { getComplementNutrients } from './complementNutrients'
 
 const field = key => [...VITAMIN_FIELDS, ...MINERAL_FIELDS].find(f => f.key === key)
@@ -57,5 +58,39 @@ describe('limites de sécurité', () => {
     expect(limitNote(field('vit_b6'))).toBe('Limite de sécurité : 12 mg par jour.')
     expect(limitNote(field('potassium'))).toBeNull()
     expect(limitNote({ label: 'Fructose', unit: 'g' })).toBeNull()
+  })
+})
+
+describe('complément prescrit', () => {
+  const entry = (food_ref_id, fer, extra = {}) => ({ meal: 'Compléments', food_source: 'custom', food_ref_id, fer, ...extra })
+  const rxIds = new Set(['timo'])
+
+  it('ne déclenche pas d’excès, mais compte dans l’apport', () => {
+    const rx = prescribedPart([entry('timo', 50)], null, rxIds)
+    expect(rx).toEqual({ fer: 50 })
+    expect(getFieldStatus(field('fer'), { fer: 58 })).toBe('excess')
+    expect(getFieldStatus(field('fer'), { fer: 58 }, {}, rx)).toBe('ok')
+  })
+  it('le reste des apports est toujours surveillé', () => {
+    const rx = prescribedPart([entry('timo', 50), entry('autre', 45)], null, rxIds)
+    expect(getFieldStatus(field('fer'), { fer: 95 }, { fer: 95 }, rx)).toBe('excess')
+    expect(getFieldStatus(field('zinc'), { zinc: 30 }, {}, rx)).toBe('excess')
+  })
+  it('suit la moyenne par jour, et la portée des limites', () => {
+    const rx = prescribedPart([entry('timo', 50), entry('timo', 50), entry('autre', 100)], { fer: 20 }, rxIds)
+    expect(rx.fer).toBe(10)
+    const mag = prescribedPart([entry('timo', 0, { magnesium: 300 })], null, rxIds)
+    expect(getFieldStatus(field('magnesium'), { magnesium: 500 }, { magnesium: 300 }, mag)).toBe('ok')
+  })
+  it('sans complément prescrit, rien ne change', () => {
+    expect(prescribedPart([entry('autre', 50)], null, rxIds)).toBeNull()
+    expect(prescribedPart([entry('timo', 50)], null, new Set())).toBeNull()
+  })
+  it('pastilles de la dose, et rappel qui garde la mention', () => {
+    const iron = { fer: 5000 }
+    expect(getComplementNutrients(iron, 0.01)[0].status).toBe('excess')
+    expect(getComplementNutrients({ ...iron, rappel: { prescrit: true } }, 0.01)[0].status).toBe('ok')
+    expect(mergeReminder({ prescrit: true, enabled: true }).prescrit).toBe(true)
+    expect(mergeReminder({ enabled: true })).not.toHaveProperty('prescrit')
   })
 })

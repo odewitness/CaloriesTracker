@@ -7,6 +7,8 @@ import { describeReminder } from '../../lib/complementReminders'
 import { ironReminderConflicts } from '../../lib/iron'
 import { SectionScreen, ToggleSwitch } from './primitives'
 import ComplementReminderEditor from '../ComplementReminderEditor'
+import PrescribedToggle from '../PrescribedToggle'
+import { usePrescribed } from '../../hooks/usePrescribed'
 import Loader from '../Loader'
 
 // Écran « Rappels compléments » (Profil › Notifications › Rappels compléments).
@@ -16,6 +18,7 @@ export default function ComplementRemindersSection({ enabled, onToggleEnabled, p
   const [aliments, setAliments] = useState([])
   const [loading, setLoading] = useState(true)
   const [openId, setOpenId] = useState(null)
+  const { setPrescribed } = usePrescribed()
 
   const load = useCallback(async () => {
     if (!user?.id) { setAliments([]); setLoading(false); return }
@@ -35,6 +38,11 @@ export default function ComplementRemindersSection({ enabled, onToggleEnabled, p
   const saveRappel = async (id, rappel) => {
     setAliments(list => list.map(a => (a.id === id ? { ...a, rappel } : a)))
     await supabase.from('aliments_custom').update({ rappel }).eq('id', id).eq('user_id', user.id)
+  }
+
+  const togglePrescribed = async (a) => {
+    const { rappel, error } = await setPrescribed(a, !a.rappel?.prescrit)
+    if (!error) setAliments(list => list.map(x => (x.id === a.id ? { ...x, rappel } : x)))
   }
 
   return (
@@ -88,6 +96,7 @@ export default function ComplementRemindersSection({ enabled, onToggleEnabled, p
               )}
               {open && (
                 <div style={{ padding: '4px 14px 16px' }}>
+                  <PrescribedToggle checked={a.rappel?.prescrit === true} onToggle={() => togglePrescribed(a)} />
                   <ComplementReminderEditor
                     value={a.rappel}
                     onChange={(next) => saveRappel(a.id, next)}

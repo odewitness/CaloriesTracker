@@ -452,6 +452,8 @@ create table if not exists aliments_custom (
   -- tous les jours. stop_si_pris (défaut true) : pas de rappel si déjà noté ce
   -- jour. null / enabled:false = aucun rappel. Délivré par l'Edge Function
   -- complements-reminder. Normalisé côté client par src/lib/complementReminders.js.
+  -- prescrit:true (2026-12-31, optionnel) = pris sur ordonnance : dose non comparée
+  -- aux limites de sécurité dans l'app, sans effet sur le rappel.
   rappel jsonb,
   -- Ajoutée le 2026-09-26 (chantier FODMAP, Palier 3b — voir
   -- supabase/sql/fodmap_aliments_custom_setup.sql et docs/fodmap.md). Réglage

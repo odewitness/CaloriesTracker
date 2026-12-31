@@ -8,6 +8,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-31',
+    title: 'Tes traitements prescrits ne sont plus signalés comme un excès',
+    description: "Si ton médecin t'a prescrit un complément, par exemple du fer, touche-le dans ta page du jour et active « Prescrit par mon médecin ». Sa dose reste comptée, mais ne déclenche plus d'alerte de dépassement. Le reste de tes apports est toujours surveillé.",
+  },
+  {
+    date: '2026-12-31',
     title: 'Le calcium que ton corps absorbe vraiment',
     description: "Le calcium des épinards, de la rhubarbe, des blettes et de l'oseille est très peu absorbé. Quand il compte pour une bonne part de ta journée, « À combler aujourd'hui » te le dit et te propose une meilleure source parmi tes favoris. Ces légumes ne te sont plus suggérés pour combler un manque de calcium.",
   },

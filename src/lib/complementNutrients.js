@@ -23,6 +23,6 @@ export function getComplementNutrients(food, scale) {
     .map(({ field, val }) => ({
       field, val,
       pct: Math.round((val / field.ref) * 100),
-      status: getFieldStatus(field, dose, dose),
+      status: getFieldStatus(field, dose, dose, food.rappel?.prescrit === true ? dose : null),
     }))
 }

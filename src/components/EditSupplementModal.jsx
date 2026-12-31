@@ -6,6 +6,9 @@ import { useBackButton } from '../hooks/useBackButton'
 import { scaleFood } from '../lib/nutrients'
 import { getComplementNutrients } from '../lib/complementNutrients'
 import ComplementNutrientPills from './ComplementNutrientPills'
+import PrescribedToggle from './PrescribedToggle'
+import { usePrescribed } from '../hooks/usePrescribed'
+import { useToast } from '../lib/toast'
 import Loader from './Loader'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -24,6 +27,8 @@ import Loader from './Loader'
 export default function EditSupplementModal({ entry, onUpdate, onClose, onBack }) {
   useBackButton(onBack || onClose)
   const { user } = useAuth()
+  const toast = useToast()
+  const { setPrescribed } = usePrescribed()
   const [food, setFood] = useState(null) // ligne aliments_custom fraîche (portions + valeurs /100g)
   const [loading, setLoading] = useState(true)
   const [doseCountText, setDoseCountText] = useState('1')
@@ -52,6 +57,12 @@ export default function EditSupplementModal({ entry, onUpdate, onClose, onBack }
   const setDoseCount = (text) => setDoseCountText(text)
 
   const nutrients = useMemo(() => food ? getComplementNutrients(food, qty / 100) : [], [food, qty])
+
+  const togglePrescribed = async () => {
+    const { rappel, error } = await setPrescribed(food, !food.rappel?.prescrit)
+    if (error) { toast('Erreur lors de la sauvegarde'); return }
+    setFood(f => ({ ...f, rappel }))
+  }
 
   const save = async () => {
     if (!food || qty <= 0) return
@@ -129,6 +140,8 @@ export default function EditSupplementModal({ entry, onUpdate, onClose, onBack }
                   <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>Aucune vitamine ou minéral renseigné</div>
                 )}
               </div>
+
+              {food && <PrescribedToggle checked={food.rappel?.prescrit === true} onToggle={togglePrescribed} />}
 
               {dirty && canEdit && (
                 <button className="btn-primary" onClick={save} disabled={saving || qty <= 0} style={{ marginBottom: 16, opacity: saving ? 0.7 : 1 }}>

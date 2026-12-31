@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { VITAMIN_FIELDS, MINERAL_FIELDS, SUGAR_FIELDS, FAT_FIELDS, SUCRES_ANSES_REF, KCAL_PER_G_LIPIDES, LIPIDES_AE_TARGET, AGS_AE_MAX } from '../lib/nutrients'
-import { getFieldStatus, limitNote, NUTRIENT_STATUS_COLOR as STATUS_COLOR } from '../lib/nutrientStatus'
+import { getFieldStatus, limitNote, prescribedPart, NUTRIENT_STATUS_COLOR as STATUS_COLOR } from '../lib/nutrientStatus'
+import { usePrescribed } from '../hooks/usePrescribed'
 import NutrientBreakdownModal from './NutrientBreakdownModal'
 
 const SUPPLEMENT_MEAL = 'Compléments'
@@ -24,7 +25,7 @@ function fmtVal(val, unit) {
 // `suppTotals` (optionnel) : part de `totals` apportée par des compléments
 // (meal='Compléments'). Fournie → la barre se scinde en deux segments
 // alimentation / complément (violet). Absente → rendu mono-couleur inchangé.
-function GaugeRow({ v, totals, suppTotals, limitSupp, hasEntries, onClick, highlight }) {
+function GaugeRow({ v, totals, suppTotals, limitSupp, prescribed, hasEntries, onClick, highlight }) {
   const keys = v.sumKeys || [v.key]
   const val = keys.reduce((s, k) => s + (totals[k] ?? 0), 0)
   const suppVal = suppTotals ? keys.reduce((s, k) => s + (suppTotals[k] ?? 0), 0) : 0
@@ -42,7 +43,7 @@ function GaugeRow({ v, totals, suppTotals, limitSupp, hasEntries, onClick, highl
     ? Math.min(100, (v.lss / v.ref) * 100)
     : null
 
-  const status = hasData ? getFieldStatus(v, totals, limitSupp) : 'low'
+  const status = hasData ? getFieldStatus(v, totals, limitSupp, prescribed) : 'low'
   const badgeColor = STATUS_COLOR[status]
 
   const refLabel = v.limite ? 'Objectif max' : 'RNP'
@@ -298,6 +299,11 @@ export default function NutrientPanel({ totals, suppTotals, hasEntries, defaultO
     }
     return sum
   }, [suppTotals, isSupplement, totals, entries])
+  const { ids: prescribedIds } = usePrescribed()
+  const prescribed = useMemo(
+    () => prescribedPart(entries, suppTotals, prescribedIds),
+    [entries, suppTotals, prescribedIds],
+  )
   const isGauge = tab === 'vitamines' || tab === 'mineraux'
 
   return (
@@ -338,10 +344,10 @@ export default function NutrientPanel({ totals, suppTotals, hasEntries, defaultO
           {isGauge && <SourceSplitStrip totals={totals} suppTotals={suppTotals} />}
 
           {tab === 'vitamines' && VITAMIN_FIELDS.map(v => (
-            <GaugeRow key={v.key} v={v} totals={totals} suppTotals={suppTotals} limitSupp={limitSupp} hasEntries={hasEntries} highlight={isHl(v)} onClick={canBreakdown ? () => setSelectedField(v) : undefined} />
+            <GaugeRow key={v.key} v={v} totals={totals} suppTotals={suppTotals} limitSupp={limitSupp} prescribed={prescribed} hasEntries={hasEntries} highlight={isHl(v)} onClick={canBreakdown ? () => setSelectedField(v) : undefined} />
           ))}
           {tab === 'mineraux' && MINERAL_FIELDS.map(v => (
-            <GaugeRow key={v.key} v={v} totals={totals} suppTotals={suppTotals} limitSupp={limitSupp} hasEntries={hasEntries} highlight={isHl(v)} onClick={canBreakdown ? () => setSelectedField(v) : undefined} />
+            <GaugeRow key={v.key} v={v} totals={totals} suppTotals={suppTotals} limitSupp={limitSupp} prescribed={prescribed} hasEntries={hasEntries} highlight={isHl(v)} onClick={canBreakdown ? () => setSelectedField(v) : undefined} />
           ))}
 
           {tab === 'sucres' && (
@@ -385,6 +391,7 @@ export default function NutrientPanel({ totals, suppTotals, hasEntries, defaultO
         <NutrientBreakdownModal
           field={selectedField}
           entries={entries}
+          prescribedIds={prescribedIds}
           onUpdate={onUpdate}
           onClose={() => setSelectedField(null)}
         />

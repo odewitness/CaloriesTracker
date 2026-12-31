@@ -1,3 +1,5 @@
+import { ALL_NUTRIENT_KEYS } from './nutrients'
+
 // ─────────────────────────────────────────────────────────────────────────────
 // getNutrientStatus — statut d'une valeur de vitamine/minéral par rapport à sa
 // référence (RNP = besoin, ou objectif max pour les nutriments "limite" comme
@@ -53,9 +55,42 @@ export function getLimitValue(field, totals, supp) {
   }
 }
 
+// Part des compléments pris sur prescription, aux mêmes unités que `supp`.
+// `supp` peut être une moyenne par jour alors que `entries` couvre une période :
+// on garde la proportion. null si aucun complément prescrit n'a été noté.
+export function prescribedPart(entries, supp, prescribedIds) {
+  const isRx = (e) => e.food_source === 'custom' && prescribedIds.has(String(e.food_ref_id))
+  const list = (entries || []).filter(e => e.meal === 'Compléments')
+  if (!prescribedIds?.size || !list.some(isRx)) return null
+  const out = {}
+  for (const k of ALL_NUTRIENT_KEYS) {
+    let all = 0
+    let rx = 0
+    for (const e of list) {
+      const v = Number(e[k]) || 0
+      all += v
+      if (isRx(e)) rx += v
+    }
+    if (rx > 0) out[k] = supp?.[k] != null ? (supp[k] * rx) / all : rx
+  }
+  return out
+}
+
+const minus = (obj, part) => {
+  const out = { ...obj }
+  for (const k in part) out[k] = Math.max(0, (out[k] || 0) - part[k])
+  return out
+}
+
 // Statut d'un champ en tenant compte de la portée de sa limite de sécurité.
-export function getFieldStatus(field, totals, supp) {
+// `prescribed` (optionnel, voir prescribedPart) : dose fixée par un médecin,
+// comptée dans l'apport mais pas comparée à la limite. Le reste l'est toujours.
+export function getFieldStatus(field, totals, supp, prescribed = null) {
   const val = sumFieldKeys(field, totals)
+  if (prescribed && field.lss && !field.limite) {
+    if (getLimitValue(field, minus(totals, prescribed), minus(supp, prescribed)) >= field.lss) return 'excess'
+    return getNutrientStatus(val, field.ref, null, field.limite)
+  }
   if (field.lssScope && field.lss !== null) {
     if (getLimitValue(field, totals, supp) >= field.lss) return 'excess'
     return getNutrientStatus(val, field.ref, null, field.limite)

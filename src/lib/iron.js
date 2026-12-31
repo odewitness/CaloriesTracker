@@ -91,7 +91,7 @@ export function pickVitCFood(foods, { fodmap = false } = {}) {
 export const MIN_GAP_HOURS = 2
 
 const perDose = (a, key) => ((Number(a[key]) || 0) * getPortion(a).g) / 100
-const isIronSupplement = (a) => perDose(a, 'fer') >= 5 || /\bfer\b|ferreux|tardyferon/.test(normalize(a.nom))
+const isIronSupplement = (a) => perDose(a, 'fer') >= 5 || /\bfer\b|ferreux|tardyferon|timoferol/.test(normalize(a.nom))
 const isBlockingMineral = (a) => perDose(a, 'calcium') >= 100 || perDose(a, 'magnesium') >= 50 || /calcium|magnesium/.test(normalize(a.nom))
 
 const sharesDay = (a, b) => !a.jours.length || !b.jours.length || a.jours.some(d => b.jours.includes(d))

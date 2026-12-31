@@ -24,7 +24,7 @@ function fmtVal(val, unit) {
 //             d'éditer le grammage depuis la fiche aliment ouverte en
 //             drill-down ; si absent, la fiche s'ouvre en lecture seule.
 // ─────────────────────────────────────────────────────────────────────────────
-export default function NutrientBreakdownModal({ field, entries, onClose, onUpdate }) {
+export default function NutrientBreakdownModal({ field, entries, prescribedIds, onClose, onUpdate }) {
   useBackButton(onClose)
   const [selectedEntry, setSelectedEntry] = useState(null)
 
@@ -56,6 +56,12 @@ const rows = useMemo(() => {
 }, [entries, field])
 
   const note = limitNote(field)
+  const prescribedNames = note && prescribedIds?.size
+    ? [...new Set((entries || [])
+      .filter(e => e.meal === 'Compléments' && e.food_source === 'custom' && prescribedIds.has(String(e.food_ref_id)))
+      .filter(e => (field.sumKeys || [field.key]).some(k => e[k] > 0))
+      .map(e => e.food_name))]
+    : []
   const maxVal = rows.length > 0 ? rows[0].val : 0
 
   return createPortal(
@@ -68,7 +74,10 @@ const rows = useMemo(() => {
 
       <div className="page-modal-body">
         {note && (
-          <p style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.45, margin: '0 0 12px' }}>{note}</p>
+          <p style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.45, margin: '0 0 12px' }}>
+            {note}
+            {prescribedNames.length > 0 && ` ${prescribedNames.join(' et ')} : prescrit par ton médecin, pas comparé à cette limite.`}
+          </p>
         )}
         {rows.length === 0 ? (
           <EmptyState>

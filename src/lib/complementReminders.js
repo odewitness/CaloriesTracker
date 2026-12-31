@@ -4,7 +4,8 @@
 // Le rappel est stocké tel quel dans aliments_custom.rappel (jsonb), pour les
 // aliments de catégorie « Compléments alimentaires » uniquement. Forme :
 //   { enabled, heures: number[] (0-23), jours: number[] (0=lun..6=dim),
-//     stop_si_pris: bool }
+//     stop_si_pris: bool, prescrit?: true }
+// prescrit = pris sur ordonnance (voir usePrescribed) : sans effet sur le rappel.
 // jours vide/absent = tous les jours. Délivré par l'Edge Function
 // complements-reminder (cron horaire, gate Europe/Paris) — d'où des heures
 // entières (pas de minutes).
@@ -36,6 +37,7 @@ export function mergeReminder(raw) {
     heures: heures.length ? heures : [...REMINDER_DEFAULTS.heures],
     jours,
     stop_si_pris: r.stop_si_pris !== false,
+    ...(r.prescrit === true ? { prescrit: true } : {}),
   }
 }
 
