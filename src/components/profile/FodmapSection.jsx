@@ -1,14 +1,18 @@
 import React from 'react'
-import { Wheat } from 'lucide-react'
+import { FlaskConical, Wheat } from 'lucide-react'
 import { mergeFodmapSettings } from '../../lib/fodmap'
-import { ToggleSwitch, SectionScreen } from './primitives'
+import { mergeReintro, runningTest, reintroResults, reintroTest } from '../../lib/fodmapReintro'
+import { NavRow, ToggleSwitch, SectionScreen } from './primitives'
 
 // Écran de détail « FODMAP » (chantier FODMAP, Palier 1 — docs/fodmap.md) :
 // active l'affichage de la charge en FODMAP (fiches aliments, journal, carte
 // de la page du jour).
-// Information uniquement : pas d'accompagnement de régime.
-export default function FodmapSection({ fodmap, onPatch, onBack }) {
+// Ouvre aussi la réintroduction guidée (ReintroSection).
+export default function FodmapSection({ fodmap, onPatch, onOpenReintro, onBack }) {
   const f = mergeFodmapSettings(fodmap)
+  const reintro = mergeReintro(f.reintro)
+  const running = runningTest(reintro)
+  const done = Object.keys(reintroResults(reintro)).length
 
   return (
     <SectionScreen title="FODMAP" onBack={onBack}>
@@ -23,6 +27,15 @@ export default function FodmapSection({ fodmap, onPatch, onBack }) {
           </div>
           <ToggleSwitch checked={f.enabled} onClick={() => onPatch({ enabled: !f.enabled })} />
         </div>
+      </div>
+
+      <div className="card" style={{ marginBottom: 12, overflow: 'hidden' }}>
+        <NavRow
+          icon={<FlaskConical size={18} />}
+          label="Réintroduction guidée"
+          value={running ? `En cours : ${reintroTest(running.key).label}` : done ? `${done} résultat${done > 1 ? 's' : ''}` : null}
+          onClick={onOpenReintro}
+        />
       </div>
 
       <div className="card" style={{ marginBottom: 20, padding: '14px 16px', fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.6 }}>

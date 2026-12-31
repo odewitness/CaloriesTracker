@@ -26,6 +26,7 @@ import TodaySection from '../components/profile/TodaySection'
 import CycleSection from '../components/profile/CycleSection'
 import SportSection from '../components/profile/SportSection'
 import FodmapSection from '../components/profile/FodmapSection'
+import ReintroSection from '../components/profile/ReintroSection'
 import GlycemicSection from '../components/profile/GlycemicSection'
 import InflammationSection from '../components/profile/InflammationSection'
 import SleepSection from '../components/profile/SleepSection'
@@ -330,7 +331,18 @@ export default function ProfilePage() {
       <FodmapSection
         fodmap={settings.fodmap}
         onPatch={(patch) => updateSettings({ fodmap: { ...settings.fodmap, ...patch } })}
+        onOpenReintro={() => setSection('reintroduction')}
         onBack={back}
+      />
+    )
+  }
+
+  if (section === 'reintroduction') {
+    return (
+      <ReintroSection
+        fodmap={settings.fodmap}
+        onPatch={(patch) => updateSettings({ fodmap: { ...settings.fodmap, ...patch } })}
+        onBack={() => setSection('fodmap')}
       />
     )
   }

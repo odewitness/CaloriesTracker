@@ -1,7 +1,10 @@
-import React, { useState } from 'react'
-import { ChevronDown, Wheat } from 'lucide-react'
+import React, { useState, useSyncExternalStore } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { ChevronDown, ChevronRight, FlaskConical, Wheat } from 'lucide-react'
 import FodmapPill, { FODMAP_NOTABLE } from './FodmapPill'
 import { LEVEL_RANK } from '../lib/fodmap'
+import { reintroState, subscribeReintro, runningTest, reintroTest, reintroFood, testStatus } from '../lib/fodmapReintro'
+import { todayStr } from '../lib/dates'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // FodmapDayCard — carte « FODMAP » de la page du jour (chantier FODMAP,
@@ -59,7 +62,37 @@ function MealBlock({ meal, ev }) {
   )
 }
 
-export default function FodmapDayCard({ meals, mealOrder }) {
+// Rappel du test de réintroduction en cours, visible même carte repliée.
+const readReintro = () => reintroState().reintro
+function ReintroLine() {
+  const test = runningTest(useSyncExternalStore(subscribeReintro, readReintro))
+  const navigate = useNavigate()
+  const location = useLocation()
+  if (!test) return null
+  const food = reintroFood(test)
+  const st = testStatus(test, todayStr())
+  const what = {
+    eat: `Jour ${st.dose + 1} : ${food.label.toLowerCase()}, ${food.doses[st.dose]}`,
+    rate: 'Note tes symptômes',
+    wait: 'C’est fait pour aujourd’hui',
+    stop: 'Arrête le test et note le résultat',
+    finish: 'Termine ton test',
+  }[st.action]
+  return (
+    <button
+      onClick={() => navigate('/profile', { state: { backgroundLocation: location, section: 'reintroduction' } })}
+      style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', textAlign: 'left', background: 'var(--green-light)', fontFamily: 'var(--font)' }}
+    >
+      <FlaskConical size={14} color="var(--green-dark)" style={{ flexShrink: 0 }} />
+      <span style={{ flex: 1, fontSize: 12.5, lineHeight: 1.4, color: 'var(--green-dark)' }}>
+        <span style={{ fontWeight: 700 }}>Test {reintroTest(test.key).label}.</span> {what}
+      </span>
+      <ChevronRight size={14} color="var(--green-dark)" style={{ flexShrink: 0 }} />
+    </button>
+  )
+}
+
+export default function FodmapDayCard({ meals, mealOrder, isToday = true }) {
   const [collapsed, setCollapsed] = useState(() => {
     try { return JSON.parse(localStorage.getItem('fodmap-day-collapsed')) ?? false }
     catch { return false }
@@ -104,6 +137,8 @@ export default function FodmapDayCard({ meals, mealOrder }) {
         </div>
         {worst && <FodmapPill level={worst.ev.overall} text={MEAL_LABEL[worst.ev.overall]} />}
       </button>
+
+      {isToday && <ReintroLine />}
 
       {!collapsed && rated.length > 0 && (
         <div style={{ padding: '0 14px 12px' }}>

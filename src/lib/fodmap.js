@@ -17,6 +17,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { getCuratedFodmap } from './fodmapData'
 import { getCategoryLabel } from './ciqualExplorer'
+import { applyTolerance, reintroState } from './fodmapReintro'
 
 // ── Réglages (settings.fodmap) ──────────────────────────────────────────────
 export const FODMAP_DEFAULTS = { enabled: false }
@@ -138,7 +139,15 @@ export function analyzeIngredients(text, additivesTags = []) {
 // `food.fodmap`. Prioritaire sur tout le reste pour les familles renseignées.
 export const FODMAP_OVERRIDE_VALUES = ['absent', 'present']
 
+// Avec les seuils personnels si l'utilisatrice les a activés (réintroduction
+// guidée, fodmapReintro.js).
 export function buildFodmapProfile(food, ciqualRow = null, override = undefined) {
+  const { tolerance } = reintroState()
+  const profile = buildGeneralProfile(food, ciqualRow, override)
+  return tolerance ? applyTolerance(profile, tolerance, food?.alim_nom || food?.food_name || ciqualRow?.alim_nom) : profile
+}
+
+function buildGeneralProfile(food, ciqualRow, override) {
   if (!food) return null
   const src = { ...food, ...(ciqualRow || {}) }
   const isCiqual = (food._source || 'ciqual') === 'ciqual' && src.alim_code != null
@@ -301,7 +310,7 @@ export function evaluateFodmap(profile, qtyG) {
     const g = profile.groups[key]
     const amount = g.value != null ? g.value * q : null
     let level
-    if (amount == null) level = g.keyword ? 'likely-high' : 'unknown'
+    if (amount == null) level = g.keyword ? 'likely-high' : g.tolerated ? 'likely-low' : 'unknown'
     else if (amount > 2 * g.threshold) level = 'high'
     else if (amount > g.threshold) level = 'moderate'
     else if (g.complete) level = 'low'
@@ -309,6 +318,8 @@ export function evaluateFodmap(profile, qtyG) {
     return {
       key, label, hint, level, amount,
       threshold: g.threshold,
+      personal: !!g.personal,
+      tolerated: !!g.tolerated,
       complete: g.complete,
       confidence: g.confidence,
       keyword: g.keyword,
@@ -389,6 +400,7 @@ export function evaluateMeal(items) {
         if (share > 1) singleOver = true
         if (r.amount > 0) contributors.push({ id: it.id, name: it.name, share })
       }
+      if (r.tolerated) anyKnown = true
       if (!r.complete) complete = false
       if (r.keyword) {
         keyword = true
@@ -475,9 +487,12 @@ export function fodmapSubstitution(name) {
 // ── Explorateur (Palier 3) ──────────────────────────────────────────────────
 // Profil mémorisé par objet aliment : le catalogue de l'explorateur (3 500
 // lignes, objets stables pour la session) est refiltré à chaque frappe.
-const profileMemo = new WeakMap()
+let profileMemo = new WeakMap()
+let memoTolerance = null
 export function memoFodmapProfile(food) {
   if (!food) return null
+  const { tolerance } = reintroState()
+  if (tolerance !== memoTolerance) { profileMemo = new WeakMap(); memoTolerance = tolerance }
   let p = profileMemo.get(food)
   if (!p) { p = buildFodmapProfile(food); profileMemo.set(food, p) }
   return p

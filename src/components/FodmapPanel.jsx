@@ -52,6 +52,7 @@ function portionText(sp, what = 'cet aliment') {
 function rowDetail(r) {
   if (r.amount == null) {
     if (r.keyword) return `Probablement présent (${r.keyword.join(', ')}), quantité non mesurée`
+    if (r.tolerated) return 'Probablement présent, famille bien tolérée dans tes tests'
     return 'Pas de donnée pour cet aliment'
   }
   const bits = []
@@ -161,9 +162,14 @@ function FoodFodmap({ food, qty }) {
           label={r.label}
           value={r.amount != null ? formatGrams(r.amount) : '—'}
           detail={rowDetail(r)}
-          aside={`seuil ${formatGrams(r.threshold)}`}
+          aside={`${r.personal ? 'ton seuil' : 'seuil'} ${formatGrams(r.threshold)}`}
         />
       ))}
+      {profile.personal && (
+        <div style={{ fontSize: 11, color: 'var(--text-hint)', lineHeight: 1.45, marginTop: 6 }}>
+          Seuils adaptés à tes tests de réintroduction (Profil &gt; FODMAP).
+        </div>
+      )}
       {profile.note && (
         <div style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.5, background: 'var(--gray-bg)', borderRadius: 8, padding: '9px 11px', marginTop: 6 }}>
           {profile.note}

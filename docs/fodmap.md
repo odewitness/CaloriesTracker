@@ -17,7 +17,10 @@ FODMAP dans l'absolu, il l'est **à une portion donnée**.
 À terme, relier ça au tracker de transit existant (table `selles`, onglet
 Digestion de l'Historique) pour aider à repérer ses propres déclencheurs.
 
-**Périmètre décidé (2026-09-26) : de l'information uniquement**, pour tous
+**Élargi le 2026-12-31** : réintroduction guidée et tolérances personnelles, en
+option (§11). La phase de restriction reste hors périmètre.
+
+**Périmètre d'origine (2026-09-26) : de l'information uniquement**, pour tous
 les comptes. **Pas d'accompagnement du régime pauvre en FODMAP** (ni phase
 de restriction, ni réintroduction guidée, ni profil de tolérance) — le §2.4
 reste à titre de contexte scientifique, et les idées correspondantes sont
@@ -521,7 +524,8 @@ Classées par rapport valeur / effort. ★ = recommandé pour les premiers palie
 
 ### Hors périmètre (décision du 2026-09-26 : information uniquement)
 
-Gardé pour mémoire si le besoin change un jour — **ne pas développer** :
+Réintroduction et profil de tolérance faits le 2026-12-31 à sa demande (§11).
+Le reste est gardé pour mémoire — **ne pas développer** :
 accompagnement du régime (phase de restriction avec compteur,
 réintroduction guidée par sous-groupe et doses croissantes, table
 `fodmap_tests`), et profil de tolérance personnalisé qui remplacerait les
@@ -641,6 +645,31 @@ fonctionnalité.
 6. **Données Ciqual** : les 0 de l'import sont en partie des « non mesuré »
    (§4.1) → correctif SQL des colonnes fructose / glucose / lactose /
    polyols / galactose depuis le fichier officiel Ciqual 2025.
+
+---
+
+## 11. Réintroduction guidée (2026-12-31)
+
+Profil > FODMAP > Réintroduction guidée (`ReintroSection.jsx`, règles dans
+`src/lib/fodmapReintro.js`). Pas de migration : tout est dans
+`settings.fodmap.reintro`.
+
+- **Rythme** : une famille à la fois, 3 jours à dose croissante, puis 2 jours de
+  pause (3 en cas de symptômes). Lactose conseillé en premier. Source : Monash,
+  Step 2 Reintroduction.
+- **Doses et symptômes** : fiches NHS de Cambridge (CUH) et de Liverpool. Légers :
+  on continue. Moyens ou forts : on arrête, la dose précédente est la dose tolérée.
+- **8 tests** : lactose, fructose, sorbitol, mannitol, GOS, et trois pour les
+  fructanes (blé, oignon, ail), qui ne se déduisent pas l'un de l'autre.
+- **Tolérances** (`useTolerance`, désactivé par défaut) : la dose tolérée, en
+  grammes de FODMAP, remplace le seuil général s'il est plus bas
+  (`applyTolerance`, appelé par `buildFodmapProfile`, donc valable partout :
+  fiches, recettes, repas, explorateur, courses, planificateur). Une famille
+  présente sans quantité connue devient « probablement faible » si les trois doses
+  sont passées. Inuline et édulcorants ne sont jamais couverts.
+- L'onglet Digestion garde les seuils généraux (`withGeneralThresholds`).
+- **Garde-fous** : écran d'entrée à valider (cœliaque, grossesse, trouble
+  alimentaire, signes d'alerte), rappel au-delà de 6 semaines de phase stricte.
 
 ---
 

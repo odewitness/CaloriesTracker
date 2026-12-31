@@ -775,7 +775,7 @@ const DaySlot = React.memo(function DaySlot({ date, active, onOpenModal, onOpenD
       />
     ) : null,
     fodmap: fodmapEnabled ? (
-      <FodmapDayCard meals={fodmapMeals} mealOrder={MEALS} />
+      <FodmapDayCard meals={fodmapMeals} mealOrder={MEALS} isToday={isToday} />
     ) : null,
     transit: isStoolTracker ? (
       <StoolSection

@@ -8,6 +8,11 @@
 export const CHANGELOG = [
   {
     date: '2026-12-31',
+    title: 'Une réintroduction guidée des FODMAP',
+    description: "Dans Profil > FODMAP, ouvre « Réintroduction guidée » pour tester une famille à la fois : l'app te donne la dose de chaque jour, tu notes tes symptômes, et elle garde ce que tu tolères et jusqu'à quelle quantité. Pendant un test, la carte FODMAP de ta page du jour te rappelle où tu en es. À la fin, tu peux choisir d'adapter l'app à tes résultats. Tant que tu ne commences pas, rien ne change.",
+  },
+  {
+    date: '2026-12-31',
     title: 'Ta semaine type dans le planificateur',
     description: "Si tu veux, le planificateur peut maintenant suivre un thème par jour : végétarien le lundi, poisson gras le mardi, œufs le mercredi… Dans « Autres réglages », ouvre « Semaine type » et active-la, puis change les jours comme tu veux. Tu vois combien de tes recettes conviennent à chaque thème. Tant que tu ne l'actives pas, rien ne change.",
   },

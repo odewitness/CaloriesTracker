@@ -9,6 +9,7 @@ import { SPORT_DEFAULTS, mergeSportSettings } from '../lib/sport'
 import { GOAL_WEIGHT_DEFAULTS, mergeGoalWeightSettings } from '../lib/poidsObjectif'
 import { DEFAULT_TODAY_SECTIONS_ORDER, normalizeTodaySectionsOrder } from '../lib/todaySections'
 import { FODMAP_DEFAULTS, mergeFodmapSettings } from '../lib/fodmap'
+import { syncReintro } from '../lib/fodmapReintro'
 import { SLEEP_DEFAULTS, mergeSleepSettings } from '../lib/sleep'
 import { GLYCEMIC_DEFAULTS, mergeGlycemicSettings } from '../lib/glycemic'
 import { INFLAMMATION_DEFAULTS, mergeInflammationSettings } from '../lib/inflammation'
@@ -79,12 +80,13 @@ export function useSettings() {
 
   const load = useCallback(async () => {
     loadedRef.current = false
-    if (!user) { setSettingsSynced(DEFAULTS); setLoading(false); return }
+    if (!user) { syncReintro(null); setSettingsSynced(DEFAULTS); setLoading(false); return }
     setLoading(true)
     const { data, error } = await supabase.from('settings').select('*').eq('user_id', user.id).maybeSingle()
     if (error) {
       console.error('useSettings.load error:', error)
     } else if (data) {
+      syncReintro(data.fodmap)
       setSettingsSynced(withWater(data))
       loadedRef.current = true
     } else {
@@ -105,11 +107,15 @@ export function useSettings() {
     if (!user) return { error: 'Non connecté' }
     if (!loadedRef.current) return { error: 'Réglages non chargés' }
     const before = settingsRef.current
+    // Seulement si ce patch y touche : un autre écran peut avoir des réglages
+    // FODMAP plus récents que les nôtres.
+    if (patch.fodmap) syncReintro(patch.fodmap)
     setSettingsSynced({ ...before, ...patch })
     // Échec : on remet l'ancienne valeur, sauf si elle a rechangé entre-temps.
     const rollback = () => {
       const current = { ...settingsRef.current }
       for (const key of Object.keys(patch)) if (current[key] === patch[key]) current[key] = before[key]
+      if (patch.fodmap) syncReintro(current.fodmap)
       setSettingsSynced(current)
     }
     writeChain.current = writeChain.current

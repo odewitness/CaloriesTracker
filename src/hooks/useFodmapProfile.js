@@ -1,7 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { supabase } from '../lib/supabase'
 import { buildFodmapProfile, evaluateMeal, recipePortionFodmap, shoppingFodmapHint } from '../lib/fodmap'
+import { reintroState, subscribeReintro, withGeneralThresholds } from '../lib/fodmapReintro'
 import { entryToFood } from '../lib/journalEntry'
+
+// Seuils personnels (réintroduction guidée) : relance le calcul quand ils
+// changent. buildFodmapProfile les lit lui-même.
+const readTolerance = () => reintroState().tolerance
+const useTolerance = () => useSyncExternalStore(subscribeReintro, readTolerance)
 
 // Colonnes Ciqual utiles au calcul FODMAP. Relues en base plutôt que prises
 // sur l'objet aliment : un aliment venant d'une entrée de journal (récents,
@@ -150,6 +156,7 @@ export function useFodmapProfile(food, enabled = true) {
     ? String(food.id) : null
   const key = `${code}|${customId}`
   const ready = (!code || rowCache.has(code)) && (!customId || customCache.has(customId))
+  const tolerance = useTolerance()
   // Clé dont le chargement a été tenté (réussi ou non) : en cas d'erreur
   // réseau, on calcule quand même avec les valeurs portées par l'aliment.
   const [settledKey, setSettledKey] = useState(null)
@@ -175,7 +182,7 @@ export function useFodmapProfile(food, enabled = true) {
       )
       : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [enabled, food, loading, settledKey, code, customId],
+    [enabled, food, loading, settledKey, code, customId, tolerance],
   )
   return { profile, loading }
 }
@@ -223,6 +230,7 @@ export function useRecipesFodmap(recettes, ingredientsByRecette, enabled) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadKey, enabled])
 
+  const tolerance = useTolerance()
   const loading = enabled && loadedKey !== loadKey
   return useMemo(() => {
     if (!enabled || loading) return null
@@ -232,7 +240,8 @@ export function useRecipesFodmap(recettes, ingredientsByRecette, enabled) {
       }))
       return [r.id, recipePortionFodmap(items)]
     }))
-  }, [enabled, loading, recettes, ingredientsByRecette])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, loading, recettes, ingredientsByRecette, tolerance])
 }
 
 // ── Planificateur : profil de n'importe quelle ligne ────────────────────────
@@ -262,7 +271,10 @@ export function useRowsFodmap(rows) {
 
   const loading = state.key !== loadKey
   const ready = !loading && !state.failed
-  const profileOf = useCallback((row) => (ready ? profileForRow(row) : null), [ready])
+  const tolerance = useTolerance()
+  const profileOf = useCallback((row) => (ready ? profileForRow(row) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ready, tolerance])
   return { profileOf, loading, failed: !loading && state.failed }
 }
 
@@ -340,9 +352,11 @@ export function useDayFodmap(entries, mealNames, enabled) {
     [entries, mealNames, enabled],
   )
   const { loading, recipes } = useFodmapSources(mealEntries, enabled)
+  const tolerance = useTolerance()
   const meals = useMemo(
     () => (!enabled || loading ? null : evaluateMeals(mealEntries, mealNames, recipes)),
-    [enabled, loading, mealEntries, mealNames, recipes],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [enabled, loading, mealEntries, mealNames, recipes, tolerance],
   )
   return { meals, loading }
 }
@@ -353,6 +367,7 @@ export function useDayFodmap(entries, mealNames, enabled) {
 // pour chaque jour avec au moins un aliment dans un repas, si au moins un
 // repas est modéré, élevé ou probablement élevé — toutes familles (`any`) et
 // famille par famille.
+// Seuils généraux : les seuils personnels découlent déjà des symptômes.
 const CHARGED = new Set(['likely-high', 'moderate', 'high'])
 export function usePeriodFodmap(days, mealNames, enabled) {
   const mealEntries = useMemo(
@@ -366,7 +381,7 @@ export function usePeriodFodmap(days, mealNames, enabled) {
     for (const e of mealEntries) (byDay[e.date] ||= []).push(e)
     const out = {}
     for (const [date, rows] of Object.entries(byDay)) {
-      const meals = Object.values(evaluateMeals(rows, mealNames, recipes)).filter(m => m.overall)
+      const meals = Object.values(withGeneralThresholds(() => evaluateMeals(rows, mealNames, recipes))).filter(m => m.overall)
       if (!meals.length) continue
       const groups = {}
       for (const m of meals) for (const r of m.rows) groups[r.key] = groups[r.key] || CHARGED.has(r.level)
@@ -402,6 +417,7 @@ export function useShoppingFodmap(items, enabled) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadKey, enabled])
 
+  const tolerance = useTolerance()
   const loading = enabled && loadedKey !== loadKey
   return useMemo(() => {
     if (!enabled || loading) return null
@@ -422,5 +438,6 @@ export function useShoppingFodmap(items, enabled) {
       out[i.id] = shoppingFodmapHint(profile)
     }
     return out
-  }, [enabled, loading, rows])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, loading, rows, tolerance])
 }

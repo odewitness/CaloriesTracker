@@ -342,6 +342,8 @@ create table if not exists settings (
   -- Ajoutée le 2026-09-26 (chantier FODMAP, Palier 1 — voir
   -- supabase/sql/fodmap_settings_setup.sql et docs/fodmap.md).
   -- { enabled } : affiche la charge en FODMAP dans les fiches aliments.
+  -- { reintro } : réintroduction guidée { ack, strictSince, useTolerance, tests }
+  -- (depuis le 2026-12-31, sans migration — voir src/lib/fodmapReintro.js).
   -- Fusionné côté client avec FODMAP_DEFAULTS (src/lib/fodmap.js). Défaut =
   -- désactivé (opt-in).
   fodmap jsonb not null default '{"enabled":false}'::jsonb,
