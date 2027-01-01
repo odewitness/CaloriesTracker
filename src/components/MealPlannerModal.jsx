@@ -23,6 +23,7 @@ import { RECIPE_CATEGORIES } from '../lib/recipeCategories'
 import Loader from './Loader'
 import PlannerRecipeRulesSheet from './PlannerRecipeRulesSheet'
 import PlannerHealthSection from './PlannerHealthSection'
+import { sharedIngredients } from '../lib/sharedIngredients'
 import { DAY_THEMES, WEEKDAYS, DEFAULT_WEEK, normalizeWeekThemes, themeOf } from '../lib/weekThemes'
 import FodmapPill, { FODMAP_LEVEL_STYLE } from './FodmapPill'
 import { GlPill } from './GlycemicPanel'
@@ -821,6 +822,12 @@ function ConfigView({ planner, savedPlans, onLoadPlan, onRenamePlan, onDeletePla
 
           <div style={{ borderTop: '1px solid var(--border)', padding: '5px 0' }}>
             <ToggleRow
+              checked={config.reuseIngredients === true}
+              onChange={v => setConfig({ reuseIngredients: v })}
+              label="Réutiliser les mêmes ingrédients"
+              hint="Des plats différents qui ont des ingrédients en commun, pour acheter moins de produits. Tes autres réglages restent respectés."
+            />
+            <ToggleRow
               checked={config.includeRepasTypes !== false}
               onChange={v => setConfig({ includeRepasTypes: v })}
               label="Piocher aussi dans mes repas types"
@@ -886,7 +893,7 @@ function ItemEditor({ item, candidates, onSwap, onRemove, onBan, onSetPortions }
                   onClick={() => onSwap(c.id)}
                   style={{ display: 'block', width: '100%', textAlign: 'left', fontSize: 12, padding: '6px 6px', borderRadius: 5, background: 'var(--white)', border: 'none', fontFamily: 'var(--font)', marginBottom: 2, color: 'var(--text)' }}
                 >
-                  {c.nom}{c.offTheme && <span style={{ color: 'var(--text-hint)', fontSize: 11 }}> · hors thème du jour</span>}
+                  {c.nom}{c.offTheme && <span style={{ color: 'var(--text-hint)', fontSize: 11 }}> · hors thème du jour</span>}{c.reused > 0 && <span style={{ color: 'var(--green-dark)', fontSize: 11 }}> · {c.reused} ingrédient{c.reused > 1 ? 's' : ''} déjà dans ton plan</span>}
                 </button>
               ))}
             </div>
@@ -992,6 +999,37 @@ function ItemHealth({ facts }) {
 }
 
 // ── Vue aperçu ────────────────────────────────────────────────────────────
+// Option « réutiliser les mêmes ingrédients » : ce que les plats du plan ont en
+// commun. Suit les changements faits à la main.
+const SHARED_SHOWN = 8
+function SharedIngredientsCard({ days, index }) {
+  const [all, setAll] = useState(false)
+  const { shared, total } = useMemo(() => sharedIngredients(days, index), [days, index])
+  const shown = all ? shared : shared.slice(0, SHARED_SHOWN)
+  return (
+    <div className="card" style={{ padding: '12px 14px', marginBottom: 12 }}>
+      <div style={{ fontSize: 13, fontWeight: 700 }}>Ingrédients réutilisés</div>
+      <div style={{ fontSize: 11.5, color: 'var(--text-hint)', margin: '2px 0 8px', lineHeight: 1.4 }}>
+        {shared.length
+          ? `${shared.length} ingrédient${shared.length > 1 ? 's servent' : ' sert'} à plusieurs plats, sur ${total} à prévoir (sans compter l’huile, les épices et le reste du placard).`
+          : 'Aucun ingrédient commun entre ces plats. Régénère, ou élargis tes filtres.'}
+      </div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+        {shown.map(s => (
+          <span key={s.key} style={{ fontSize: 11.5, fontWeight: 600, padding: '4px 10px', borderRadius: 999, background: 'var(--green-light)', color: 'var(--green-dark)' }}>
+            {s.label} · {s.dishes.length} plats
+          </span>
+        ))}
+        {shared.length > SHARED_SHOWN && (
+          <button onClick={() => setAll(v => !v)} style={{ fontSize: 11.5, fontWeight: 700, padding: '4px 6px', background: 'none', border: 'none', color: 'var(--text-muted)', fontFamily: 'var(--font)' }}>
+            {all ? 'Réduire' : `Voir les ${shared.length - SHARED_SHOWN} autres`}
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function PreviewView({
   plan, startDateStr, recettesById, templatesById, people,
   onBack, onRegenerate, canUndo, onUndo, generating, onApply, applying, result, applied,
@@ -999,7 +1037,7 @@ function PreviewView({
   swapCandidates, onSwapItem, onRemoveItem, onBanItem, onSetItemPortions,
   onAddToBatch, batchState,
   savedPlanId, savedPlanName, defaultPlanName, onSavePlan, replacing,
-  health, healthGuard, healthProfiles, foodProfileOf,
+  health, healthGuard, healthProfiles, foodProfileOf, ingredientIndex,
 }) {
   const [allowConflicts, setAllowConflicts] = useState(false)
   const [editing, setEditing] = useState(null) // { di, meal, ii } | null
@@ -1123,6 +1161,8 @@ function PreviewView({
           </div>
         )
       })()}
+
+      {ingredientIndex && <SharedIngredientsCard days={plan.days} index={ingredientIndex} />}
 
       {/* Niveau 2 & 1 : jour puis repas */}
       {plan.days.map((day, di) => {
@@ -1501,7 +1541,9 @@ export default function MealPlannerModal({ onClose, onApplied, defaultStartDate,
     if (!it) return
     const all = planner.swapCandidates(di, meal, ii)
     const onTheme = all.filter(c => !c.offTheme)
-    const alts = onTheme.length ? onTheme : all
+    const ranked = onTheme.length ? onTheme : all
+    // Classées par ingrédients déjà dans le plan quand l'option est active.
+    const alts = planner.ingredientIndex ? ranked.slice(0, 5) : ranked
     planner.setRecipeRule(it.id, 'banned')
     if (alts.length) planner.swapItem(di, meal, ii, alts[Math.floor(Math.random() * alts.length)].id)
     else planner.removeItem(di, meal, ii)
@@ -1712,6 +1754,7 @@ export default function MealPlannerModal({ onClose, onApplied, defaultStartDate,
             healthGuard={planner.healthGuard}
             healthProfiles={planner.healthProfiles}
             foodProfileOf={planner.foodProfileOf}
+            ingredientIndex={planner.ingredientIndex}
             onBack={() => setStep('config')}
             onRegenerate={handleRegenerate}
             canUndo={planner.canUndo}

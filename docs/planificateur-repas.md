@@ -723,6 +723,25 @@ Demande : suivre la semaine de sa fiche « Mon programme bien-être », **en opt
 - Aperçu : thème sous la date ; « Remplacer par » met les recettes du thème en
   premier, les autres sont marquées « hors thème du jour ».
 
+### Réutiliser les mêmes ingrédients (2027-01-01)
+
+Demande : des recettes **différentes** qui partagent leurs ingrédients, pour acheter
+moins. Option `config.reuseIngredients`, désactivée par défaut (plans identiques à
+avant tant qu'elle l'est).
+
+- `src/lib/sharedIngredients.js` : `purchaseOf(nom)` ramène un aliment à ce qu'on
+  achète (cru / cuit / poêlé = même achat ; frais et conserve = deux). Placard
+  (huile, épices, farine…) ignoré ; ce qui se garde pèse 0,4, le frais 1. Pas de
+  prix : l'app n'en connaît pas.
+- Solveur (`ingredientIndex`) : chaque achat différent du plan coûte
+  `SHARING_WEIGHT` dans la note ; le tirage et la recherche favorisent les plats qui
+  partagent, repas verrouillés compris. « Au hasard » : tirage orienté seulement.
+- Deux variantes d'un plat (même nom avant la virgule ou la parenthèse,
+  `dishFamily`) ne comptent pas comme des plats différents. La mémoire des 12
+  derniers plans (`varietyPool`) reste active.
+- Mesuré sur 1 000 recettes, 4 plans de 7 jours, 14 plats : 56 → 36 achats (hors
+  placard), calories inchangées (1 844 → 1 838 pour 1 830).
+
 ---
 
 ## 8. Alertes / points de vigilance

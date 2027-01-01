@@ -15,6 +15,7 @@
 
 import { filterBySeasons } from './seasons'
 import { isMeatlessFood } from './weekThemes'
+import { distinctItems, extraCost, purchaseCost } from './sharedIngredients'
 import {
   getCategoryLabel, getPortion, rawValue, getNutrientGaps, getGapAmount, gapCoverage, CLAIM_MICRO_FIELDS,
 } from './ciqualExplorer'
@@ -183,6 +184,13 @@ export function dishKey(nom) {
   return (nom || '').replace(/\s*\(CG basse\)\s*$/i, '').trim().toLowerCase()
 }
 
+// Variantes d'un même plat (« Chaï pudding (overnight) », « Chaï pudding, coque au
+// chocolat ») : presque les mêmes ingrédients, donc elles gagneraient toujours avec
+// l'option « réutiliser les mêmes ingrédients », qui cherche des plats différents.
+function dishFamily(nom) {
+  return dishKey(nom).split(/[,(]/)[0].trim() || dishKey(nom)
+}
+
 // Candidats d'un tirage. `recentDishes` : plats récents, du plus récent au plus
 // ancien. Les plus anciens reviennent d'abord s'il ne reste pas assez de choix.
 export function varietyPool(vivier, { recentDishes = [], wanted = 1, rng, min = Math.max(VARIETY_MIN_CANDIDATES, wanted * 4) }) {
@@ -196,6 +204,18 @@ export function varietyPool(vivier, { recentDishes = [], wanted = 1, rng, min = 
   const shuffled = fresh.map(c => [rng(), c]).sort((a, b) => a[0] - b[0])
   return shuffled.slice(0, size).map(x => x[1])
 }
+
+// ── Réutiliser les mêmes ingrédients (option) ──────────────────────────────
+// Ce que coûte, dans la note du plan, un produit frais de plus à acheter (voir
+// sharedIngredients.js ; un produit qui se garde compte moins). Face à une note
+// de repas de l'ordre de 0,5 à 1 : assez pour grouper les achats, pas pour
+// laisser filer les calories.
+const SHARING_WEIGHT = 0.5
+// Recherche : nb d'alternatives essayées par position, parmi les meilleures sur
+// les macros ET les achats, et nb de balayages.
+const SHARING_SWEEP_ALTS = 12
+const SHARING_SWEEPS = 2
+const SHARING_RANDOM_ALTS = 30
 
 // ── RNG déterministe (mulberry32) ───────────────────────────────────────────
 // Un même `seed` reproduit le même plan → le bouton « régénérer » change juste
@@ -779,6 +799,8 @@ const THEME_NEED_LABEL = {
  *                                   aux plats. Un jour sans recette adaptée reste libre, avec un avertissement.
  * @param {Array<string>} [p.recentIds]  recettes des derniers plans générés, de la plus récente à la plus
  *                                   ancienne : écartées tant qu'il reste assez d'autres choix (varietyPool).
+ * @param {object|null} [p.ingredientIndex]  option « réutiliser les mêmes ingrédients » (createIngredientIndex,
+ *                                   sharedIngredients.js) : préfère les plats différents qui partagent leurs achats.
  * @param {object} [p.options]       { seasonMode:'bonus'|'filter', seed:number, strictness:'strict'|'normal'|'loose', randomMode:boolean }
  *                                   randomMode : tirage au hasard parmi les recettes qui passent les filtres
  *                                   (catégorie, saison, temps, interdites) — aucune optimisation sur les macros :
@@ -794,7 +816,7 @@ export function buildMealPlan(p) {
     days, people = 1, season = null, mealConfig, recettes = [], repasTypes = [],
     favorites = [], mealTargets = {}, goalFibres = 0, includeRepasTypes = true,
     maxCookMinutes = null, addFoods = true, fillMicros = true, allowDoublePortions = true,
-    settings = {}, options = {}, locked = {}, bannedIds = [], healthGuard = null, themeGuard = null, recentIds = [],
+    settings = {}, options = {}, locked = {}, bannedIds = [], healthGuard = null, themeGuard = null, recentIds = [], ingredientIndex = null,
   } = p
   const seasonMode = options.seasonMode === 'filter' ? 'filter' : 'bonus'
   const vivierCtx = { recettes, repasTypes, season, seasonMode, includeRepasTypes, maxCookMinutes, bannedIds, healthGuard }
@@ -888,8 +910,9 @@ export function buildMealPlan(p) {
 
   // Écarte les autres versions des plats déjà pris, sauf s'il ne reste qu'elles.
   const withoutSameDish = (cands, taken) => {
-    const dishes = new Set(taken.map(c => dishKey(c.nom)))
-    const others = cands.filter(c => !dishes.has(dishKey(c.nom)))
+    const keyOf = ingredientIndex ? dishFamily : dishKey
+    const dishes = new Set(taken.map(c => keyOf(c.nom)))
+    const others = cands.filter(c => !dishes.has(keyOf(c.nom)))
     return others.length ? others : cands
   }
 
@@ -899,6 +922,9 @@ export function buildMealPlan(p) {
   const vivierScored = {} // categorie -> [{ c, dist }] trié, tout le vivier (dernier recours)
   const drawScored = {}   // categorie -> pareil, réduit aux candidats de ce tirage (varietyPool)
   const picks = {}        // categorie -> [candidate,...] (pool partagé par les slots de la catégorie)
+  // Achats déjà prévus par les repas verrouillés et les plats tirés jusqu'ici.
+  const lockedItems = Object.values(locked).flatMap(m => m.items)
+  const boughtBy = (items) => new Set(items.flatMap(it => [...ingredientIndex.of(it).keys()]))
   const pinnedByKey = {}  // categorie -> Set d'ids épinglés (jamais remplacés en recherche locale)
   // Plats déjà tirés par les autres groupes de la même catégorie.
   const siblings = (key) => (themeGuard ? groupKeys.filter(k => k !== key && groupCat[k] === groupCat[key]).flatMap(k => picks[k] || []) : [])
@@ -983,13 +1009,20 @@ export function buildMealPlan(p) {
       : Math.min(scored.length, Math.max(n + 3, Math.ceil(scored.length * 0.5)))
     const cpool = scored.slice(0, poolSize).map(x => x.c).filter(c => !chosen.some(x => x.id === c.id))
     while (chosen.length < n && cpool.length) {
+      const bought = ingredientIndex && boughtBy([...lockedItems, ...Object.values(picks).flat(), ...chosen])
+      // Part des achats du plat déjà couverte (0 à 1) : pèse fort dans le tirage.
+      const sharing = (c) => {
+        if (!bought?.size) return 1
+        const all = purchaseCost([c], ingredientIndex)
+        return all > 0 ? (0.1 + 1 - extraCost(c, bought, ingredientIndex) / all) ** 3 : 0.1
+      }
       const cand = pickWeighted(
         withoutSameDish(cpool.filter(c => !chosen.some(x => x.id === c.id)), [...chosen, ...siblings(key)]),
         // Mode aléatoire : tirage uniforme, sauf les recettes de la saison
         // choisie qui pèsent double (saison « en priorité »).
         randomMode
-          ? c => (seasonBonus(c.entity, season) > 0 ? 2 : 1)
-          : c => 1 / (1 + (scored.find(s => s.c.id === c.id)?.dist ?? 1) * strictness.pickPower),
+          ? c => (seasonBonus(c.entity, season) > 0 ? 2 : 1) * sharing(c)
+          : c => sharing(c) / (1 + (scored.find(s => s.c.id === c.id)?.dist ?? 1) * strictness.pickPower),
         rng,
       )
       if (!cand) break
@@ -1222,6 +1255,7 @@ export function buildMealPlan(p) {
   // terme qui pousse le solveur à ne pas déborder les calories / macros.
   const scorePlan = (dl) => {
     let s = leftoverPortionPenalty(dl, recettesById, templatesById)
+    if (ingredientIndex) s += SHARING_WEIGHT * purchaseCost(distinctItems(dl), ingredientIndex)
     let wkT = { ...EMPTY_MACROS }
     let wkTgt = { ...EMPTY_MACROS }
     for (const d of dl) {
@@ -1245,23 +1279,34 @@ export function buildMealPlan(p) {
     return free > 0 && (viviers[k] || []).length > picks[k].length
   })
   // `idx` : position à remplacer, dont l'autre version reste permise.
-  const altsFor = (key, pool, idx) => withoutSameDish(
-    (drawScored[key] || []).map(x => x.c).filter(c => !pool.some(p => p.id === c.id)),
-    [...pool.filter((_, i) => i !== idx), ...siblings(key)],
-  )
+  const altsFor = (key, pool, idx) => {
+    const alts = withoutSameDish(
+      (drawScored[key] || []).map(x => x.c).filter(c => !pool.some(p => p.id === c.id)),
+      [...pool.filter((_, i) => i !== idx), ...siblings(key)],
+    )
+    if (!ingredientIndex) return alts
+    // Les plus prometteuses d'abord : proches des macros et peu de nouveaux achats.
+    const out = pool[idx].id
+    const bought = boughtBy([...lockedItems, ...Object.values(picks).flat().filter(c => c.id !== out)])
+    const servings = Object.values(mealConfig).flat().filter(s => slotGroupKey(s) === groupCat[key]).length * days / pool.length
+    const rank = new Map(alts.map(c => [c.id, servings * distOf[key].get(c.id) + SHARING_WEIGHT * extraCost(c, bought, ingredientIndex)]))
+    return [...alts].sort((a, b) => rank.get(a.id) - rank.get(b.id))
+  }
+  const distOf = ingredientIndex ? Object.fromEntries(Object.entries(drawScored).map(([k, v]) => [k, new Map(v.map(x => [x.c.id, x.dist]))])) : null
+  const sweepAlts = ingredientIndex ? SHARING_SWEEP_ALTS : SWEEP_MAX_ALTS
   const freeIdxFor = (key, pool) => pool
     .map((_, i) => i)
     .filter(i => !pinnedByKey[key]?.has(pool[i].id))
 
   // (a) balayage glouton
-  for (const key of swappableKeys) {
+  for (const key of ingredientIndex ? Array(SHARING_SWEEPS).fill(swappableKeys).flat() : swappableKeys) {
     const pool = picks[key]
     for (const idx of freeIdxFor(key, pool)) {
       let bestAlt = null
       let bestAltScore = bestScore
       let tried = 0
       for (const alt of altsFor(key, pool, idx)) {
-        if (tried >= SWEEP_MAX_ALTS) break
+        if (tried >= sweepAlts) break
         tried++
         const prev = pool[idx]
         pool[idx] = alt
@@ -1287,7 +1332,7 @@ export function buildMealPlan(p) {
     const replaceIdx = freeIdx[Math.floor(rng() * freeIdx.length)]
     const alts = altsFor(key, pool, replaceIdx)
     if (!alts.length) continue
-    const alt = alts[Math.floor(rng() * alts.length)]
+    const alt = alts[Math.floor(rng() * (ingredientIndex ? Math.min(alts.length, SHARING_RANDOM_ALTS) : alts.length))]
     const prev = pool[replaceIdx]
     pool[replaceIdx] = alt
     const trial = build()

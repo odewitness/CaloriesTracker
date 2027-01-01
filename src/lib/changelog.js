@@ -7,6 +7,11 @@
 // push".
 export const CHANGELOG = [
   {
+    date: '2027-01-01',
+    title: 'Des plats différents, moins de choses à acheter',
+    description: "Dans le planificateur, sous « Autres réglages », active « Réutiliser les mêmes ingrédients » : il te propose des plats différents qui ont des ingrédients en commun. Dans l'aperçu, tu vois lesquels servent à plusieurs plats, et quand tu remplaces un plat, ceux qui réutilisent tes ingrédients passent en premier. Tant que tu ne l'actives pas, rien ne change.",
+  },
+  {
     date: '2026-12-31',
     title: 'Le bon plat sous chaque article de ta liste de courses',
     description: "Quand tu génères ta liste à partir de tes repas prévus, tu vois sous chaque article seulement les plats qui en contiennent : la coriandre affiche le chili con carne, mais pas le mug cake prévu au même repas. Pour corriger une liste déjà faite, vide-la et génère-la à nouveau.",
