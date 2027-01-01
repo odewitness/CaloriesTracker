@@ -8,6 +8,16 @@
 export const CHANGELOG = [
   {
     date: '2027-01-01',
+    title: 'Toutes tes recettes dans la liste, même après la millième',
+    description: "Au-delà de 1 000 recettes, les plus anciennes ne s'affichaient plus dans ta liste et le planificateur ne les proposait plus. Elles sont de retour.",
+  },
+  {
+    date: '2027-01-01',
+    title: 'Sans gluten, sans lactose, sans sucre : tes recettes ont leur étiquette',
+    description: "Tes recettes et tes repas types affichent tout seuls « Sans gluten », « Sans lactose », « Sans sucre raffiné » ou « Sans sucre ajouté » quand tous leurs ingrédients le permettent. Choisis les étiquettes à voir dans « Affichage des recettes », et filtre tes recettes, tes aliments ou ton planificateur avec. Si une étiquette manque, ouvre la recette, onglet Nutriments : tu vois quel ingrédient bloque et tu peux le corriger.",
+  },
+  {
+    date: '2027-01-01',
     title: 'Des plats différents, moins de choses à acheter',
     description: "Dans le planificateur, sous « Autres réglages », active « Réutiliser les mêmes ingrédients » : il te propose des plats différents qui ont des ingrédients en commun. Dans l'aperçu, tu vois lesquels servent à plusieurs plats, et quand tu remplaces un plat, ceux qui réutilisent tes ingrédients passent en premier. Tant que tu ne l'actives pas, rien ne change.",
   },

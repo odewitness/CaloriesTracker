@@ -16,12 +16,16 @@ import { getRecipeCategoryIcon, getRecipeCategoryColor } from '../lib/categoryIc
 import { RECIPE_CATEGORIES, UNCATEGORIZED_LABEL } from '../lib/recipeCategories'
 import {
   DEFAULT_SORT, sortMealTemplates, describeSortField, isCustomSort,
-  filterByCategories, filterBySeasons, isCustomFilter, describeActiveFilters,
+  filterByCategories, filterBySeasons, filterByRegimes, isCustomFilter, describeActiveFilters,
 } from '../lib/mealTemplateSort'
 import { getSeasonIcon } from '../lib/seasons'
 import MacroPillsRow from './MacroPillsRow'
 import { GlPill } from './GlycemicPanel'
 import { InflammationPill } from './InflammationPanel'
+import { RegimePills } from './RegimesPanel'
+import { useRegimesContext } from '../hooks/useRegimes'
+import { recipeRegimes } from '../lib/regimes'
+import { loadRecipeDisplayPrefs } from '../lib/recipeDisplayPrefs'
 import { useGlycemicContext } from '../hooks/useGlycemic'
 import { useInflammationContext } from '../hooks/useInflammation'
 import { recipeInflammation, formatNote, INFLAMMATION_LEVEL_SHORT } from '../lib/inflammation'
@@ -41,7 +45,7 @@ import EmptyState from './EmptyState'
 
 // Carte repas type — même habillage que les cartes Aliments/Recettes (rayon
 // 16, pastilles de macros, badge nutritionnel), menu "..." pour les actions.
-function MealTemplateCard({ repas, glycemicCtx = null, inflammationCtx = null, onDelete, onEdit, onAddToJournal, onPlan }) {
+function MealTemplateCard({ repas, glycemicCtx = null, inflammationCtx = null, regimes = null, displayPrefs, onDelete, onEdit, onAddToJournal, onPlan }) {
   const [expanded, setExpanded] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const items = repas.items || []
@@ -139,6 +143,7 @@ function MealTemplateCard({ repas, glycemicCtx = null, inflammationCtx = null, o
             <InflammationPill small level={inflammation.level} text={`${INFLAMMATION_LEVEL_SHORT[inflammation.level]} · ${formatNote(inflammation.avg)}`} />
           )}
           {glText && <GlPill small level={glSumLevel(glSum)} text={`${glText} /portion`} />}
+          <RegimePills regimes={regimes} prefs={displayPrefs} />
         </div>
 
         {repas.description && (
@@ -225,6 +230,15 @@ const MealTemplatesSection = forwardRef(function MealTemplatesSection({ active }
   const { ctx: inflamCtx, loading: loadingInflammation } = useInflammationContext(allItems, inflammationOn && active)
   const inflammationCtx = inflammationOn && !loadingInflammation ? inflamCtx : null
 
+  // « Sans gluten », « sans lactose »… : mêmes réglages que les recettes, relus à
+  // chaque retour sur l'onglet.
+  const { ctx: regimesCtx, loading: loadingRegimes } = useRegimesContext(allItems, active)
+  const regimesById = useMemo(() => (active && !loadingRegimes
+    ? Object.fromEntries(repasList.map(r => [r.id, recipeRegimes(r.items, regimesCtx.verdictsOf)]))
+    : null), [active, loadingRegimes, regimesCtx, repasList])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const displayPrefs = useMemo(loadRecipeDisplayPrefs, [active])
+
   // Normalise pour une recherche insensible à la casse et aux accents
   const normalize = (s) => (s || '').toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '')
 
@@ -243,7 +257,8 @@ const MealTemplatesSection = forwardRef(function MealTemplatesSection({ active }
   // Regroupés par catégorie (un repas type avec plusieurs catégories apparaît
   // dans chaque groupe correspondant) — même logique que RecipesSection.
   const groupedRepas = useMemo(() => {
-    const catFiltered = filterBySeasons(filterByCategories(filteredRepasList, sort.categories), sort.saisons)
+    const catFiltered = filterByRegimes(
+      filterBySeasons(filterByCategories(filteredRepasList, sort.categories), sort.saisons), sort.regimes, regimesById)
     const sorted = sortMealTemplates(catFiltered, sort)
     const groups = []
     for (const cat of RECIPE_CATEGORIES) {
@@ -256,7 +271,7 @@ const MealTemplatesSection = forwardRef(function MealTemplatesSection({ active }
       if (items.length > 0) groups.push({ key: UNCATEGORIZED_LABEL, items })
     }
     return groups
-  }, [filteredRepasList, sort])
+  }, [filteredRepasList, sort, regimesById])
 
   const totalRepasCount = groupedRepas.reduce((s, g) => s + g.items.length, 0)
 
@@ -388,6 +403,8 @@ const MealTemplatesSection = forwardRef(function MealTemplatesSection({ active }
                     repas={r}
                     glycemicCtx={glycemicCtx}
                     inflammationCtx={inflammationCtx}
+                    regimes={regimesById?.[r.id]}
+                    displayPrefs={displayPrefs}
                     onDelete={handleDelete}
                     onEdit={setEditTarget}
                     onAddToJournal={handleAddToJournal}

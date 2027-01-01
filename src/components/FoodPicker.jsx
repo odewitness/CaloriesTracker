@@ -18,6 +18,7 @@ import MacroPreview from './MacroPreview'
 import FodmapPanel from './FodmapPanel'
 import GlycemicPanel from './GlycemicPanel'
 import InflammationPanel from './InflammationPanel'
+import RegimesPanel from './RegimesPanel'
 import ComplementNutrientPills from './ComplementNutrientPills'
 import RecipeQuantityAdjustModal from './RecipeQuantityAdjustModal'
 import FoodHistorySection from './FoodHistorySection'
@@ -1233,6 +1234,8 @@ const selectHistoryQty = (g) => {
                   qty={qty}
                   ingredientsDetail={selected._source === 'recette' ? recipeAdjustSnapshot?.ingredients ?? null : null}
                 />
+
+                <RegimesPanel food={selected} />
               </>
             )}
 

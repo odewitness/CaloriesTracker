@@ -13,6 +13,7 @@
 // libellés, unités et références (RNP/VNR) — rien n'est redéfini ici.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { regimeOf } from './regimes'
 import { VITAMIN_FIELDS, MINERAL_FIELDS, SATURATED_FAT_KEY } from './nutrients'
 
 // ── Macros triables ─────────────────────────────────────────────────────────
@@ -62,6 +63,8 @@ export const EXPLORER_SELECT = Array.from(new Set([
   'id', 'alim_code', 'alim_nom', 'categorie', 'portions',
   // Sucres utiles au calcul FODMAP (filtres FODMAP, voir src/lib/fodmap.js).
   'fructose', 'glucose', 'lactose', 'polyols',
+  // « Sans gluten », « sans lactose »… (voir src/lib/regimes.js).
+  'regimes',
   ...ALL_SORT_FIELDS.filter(f => !f.virtual).flatMap(f => f.sumKeys || [f.key]),
 ])).join(',')
 
@@ -444,6 +447,9 @@ export const DEFAULT_FILTERS = {
   // Étiquettes anti-inflammatoires retenues (niveaux de inflammation.js),
   // proposées seulement si le score est activé. Appliqué par ExplorerPage.
   inflammation: [],
+  // « Sans gluten », « sans lactose »… (clés de regimes.js), toutes exigées.
+  // Appliqué par ExplorerPage, qui connaît les corrections faites à la main.
+  regimes: [],
 }
 
 // Libellés des pastilles FODMAP actives (recopiés de FODMAP_FILTERS pour ne
@@ -538,6 +544,9 @@ export function describeActiveFilters(filters, remainingKcal) {
   for (const k of filters.inflammation || []) {
     out.push({ id: `inflammation:${k}`, kind: 'inflammation', value: k, label: INFLAMMATION_FILTER_LABELS[k] || k })
   }
+  for (const k of filters.regimes || []) {
+    out.push({ id: `regime:${k}`, kind: 'regime', value: k, label: regimeOf(k)?.label || k })
+  }
   if (filters.favoritesOnly) out.push({ id: 'fav', kind: 'favoritesOnly', label: 'Mes favoris' })
   if (filters.fitsRemainingKcal) {
     out.push({
@@ -554,6 +563,7 @@ export function removeFilter(filters, item) {
   if (item.kind === 'category') return { ...filters, categories: filters.categories.filter(c => c !== item.value) }
   if (item.kind === 'cooking')  return { ...filters, cooking: filters.cooking.filter(k => k !== item.value) }
   if (item.kind === 'fodmap')   return { ...filters, fodmap: (filters.fodmap || []).filter(k => k !== item.value) }
+  if (item.kind === 'regime') return { ...filters, regimes: (filters.regimes || []).filter(k => k !== item.value) }
   if (item.kind === 'inflammation') return { ...filters, inflammation: (filters.inflammation || []).filter(k => k !== item.value) }
   return { ...filters, [item.kind]: false }
 }

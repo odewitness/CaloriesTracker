@@ -6,6 +6,7 @@
 // components/RecipesSection.jsx.
 // ─────────────────────────────────────────────────────────────────────────────
 import { LEVEL_RANK } from './fodmap'
+import { REGIMES, matchesRegimes } from './regimes'
 import { describeSource, NO_SOURCE_KEY } from './recipeSources'
 
 export const SORT_FIELDS = [
@@ -35,7 +36,7 @@ export const SORT_BASES = [
 
 export const DEFAULT_SORT = {
   primary: { field: 'nom', dir: 'asc' }, secondary: null, basis: 'per100g',
-  categories: [], saisons: [], sources: [], prepRanges: [], cookRanges: [], restRanges: [], glLevels: [], fodmapLevels: [], inflammationLevels: [],
+  categories: [], saisons: [], sources: [], prepRanges: [], cookRanges: [], restRanges: [], glLevels: [], fodmapLevels: [], inflammationLevels: [], regimes: [],
 }
 
 // Une recette matche le filtre si elle a au moins une des catégories
@@ -150,6 +151,14 @@ export function filterByInflammationLevels(list, levels, inflammationById) {
   return list.filter(r => levels.includes(inflammationById[r.id]?.level))
 }
 
+// ── Filtre « sans gluten, sans lactose… » ──────────────────────────────────
+// `regimesById` : { [recetteId]: recipeRegimes(...) } (src/lib/regimes.js), null
+// pendant le chargement. Plusieurs étiquettes cochées : il les faut toutes.
+export function filterByRegimes(list, keys, regimesById) {
+  if (!keys?.length || !regimesById) return list
+  return list.filter(r => matchesRegimes(regimesById[r.id], keys))
+}
+
 // Sur la note affichée (une décimale sur 10). Sans note fiable : en fin de liste
 // dans les deux sens.
 function compareByInflammation(a, b, dir, inflammationById) {
@@ -223,7 +232,7 @@ export function isCustomSort(sort) {
 }
 
 export function isCustomFilter(sort) {
-  return [sort.categories, sort.saisons, sort.sources, sort.prepRanges, sort.cookRanges, sort.restRanges, sort.glLevels, sort.fodmapLevels, sort.inflammationLevels].some(a => a && a.length > 0)
+  return [sort.categories, sort.saisons, sort.sources, sort.prepRanges, sort.cookRanges, sort.restRanges, sort.glLevels, sort.fodmapLevels, sort.inflammationLevels, sort.regimes].some(a => a && a.length > 0)
 }
 
 // Libellés lisibles de tous les filtres actifs (catégories + saisons + sources +
@@ -256,5 +265,6 @@ export function describeActiveFilters(sort, sources = []) {
     const level = INFLAMMATION_FILTER_LEVELS.find(l => l.key === key)
     if (level) labels.push(`inflammation : ${level.label.toLowerCase()}`)
   }
+  labels.push(...REGIMES.filter(r => sort.regimes?.includes(r.key)).map(r => r.label.toLowerCase()))
   return labels
 }

@@ -139,6 +139,11 @@ create table if not exists ciqual (
 -- 0 : un 0 n'y garantit pas une mesure. Voir docs/fodmap.md §4.1.
 
 -- Index pour la recherche rapide
+-- `regimes` : { gluten, lactose, sucre_raffine, sucre_ajoute }, chacun valant
+-- 'sans' | 'contient' | 'verifier'. Rempli une fois d'après src/lib/regimes.js
+-- (supabase/sql/regimes_setup.sql, docs/regimes.md). null = classé à l'affichage.
+alter table ciqual add column if not exists regimes jsonb;
+
 create index if not exists idx_ciqual_nom on ciqual using gin(to_tsvector('french', alim_nom));
 create index if not exists idx_ciqual_cat on ciqual(categorie);
 
@@ -1673,6 +1678,29 @@ end;
 $$;
 
 grant execute on function mark_planned_meal_eaten(uuid) to authenticated;
+
+-- =============================================
+-- TABLE REGIMES_CORRECTIONS (supabase/sql/regimes_setup.sql)
+-- =============================================
+-- Corrections faites à la main, par compte. Une ligne par aliment ; `regimes` ne
+-- contient que les étiquettes corrigées : { "gluten": "sans" }.
+-- food_source / food_ref_id : mêmes valeurs que dans recette_ingredients
+-- ('ciqual' + alim_code, 'custom' + id de l'aliment perso…).
+create table if not exists regimes_corrections (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  food_source text not null,
+  food_ref_id text not null,
+  regimes jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, food_source, food_ref_id)
+);
+
+alter table regimes_corrections enable row level security;
+
+drop policy if exists "regimes_corrections_own" on regimes_corrections;
+create policy "regimes_corrections_own" on regimes_corrections for all
+  to authenticated
+  using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
 
 -- =============================================
 -- FUNCTION : enregistrer_recette

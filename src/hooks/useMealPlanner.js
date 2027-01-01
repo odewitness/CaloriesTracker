@@ -24,6 +24,7 @@ import { NO_WEEK_THEMES, normalizeWeekThemes, themesForPlan, recipeNeeds, create
 import { createIngredientIndex, distinctItems } from '../lib/sharedIngredients'
 import { useGlycemicContext } from './useGlycemic'
 import { useInflammationContext } from './useInflammation'
+import { useRegimesContext } from './useRegimes'
 import { useRowsFodmap } from './useFodmapProfile'
 import { planToPlannedRows, addDaysStr } from '../lib/mealPlannerApply'
 
@@ -198,7 +199,8 @@ function useHealthProfiles(recettes, ingredientsByRecette, repasTypes, favorites
   const { ctx: glCtx, loading: loadingGl } = useGlycemicContext(allRows)
   const { profileOf: fodmapProfileOf, loading: loadingFodmap, failed: fodmapFailed } = useRowsFodmap(allRows)
   const { ctx: inflammationCtx, loading: loadingInflammation } = useInflammationContext(allRows)
-  const loading = loadingGl || loadingFodmap || loadingInflammation
+  const { ctx: { verdictsOf: regimesOf }, loading: loadingRegimes } = useRegimesContext(allRows)
+  const loading = loadingGl || loadingFodmap || loadingInflammation || loadingRegimes
 
   const profiles = useMemo(() => {
     const out = new Map()
@@ -212,10 +214,10 @@ function useHealthProfiles(recettes, ingredientsByRecette, repasTypes, favorites
         { recettesById, templatesById },
       )
       const minerals = Object.fromEntries(HEALTH_MINERALS.map(f => [f.key, micros[f.key] || 0]))
-      out.set(id, healthProfile(rows, { glCtx, inflammationCtx, fodmapProfileOf, minerals }))
+      out.set(id, healthProfile(rows, { glCtx, inflammationCtx, fodmapProfileOf, regimesOf, minerals }))
     }
     return out
-  }, [loading, rowsById, recettesById, templatesById, glCtx, inflammationCtx, fodmapProfileOf])
+  }, [loading, rowsById, recettesById, templatesById, glCtx, inflammationCtx, fodmapProfileOf, regimesOf])
 
   // Thèmes de la semaine type que chaque recette peut couvrir.
   const themeNeeds = useMemo(
@@ -228,12 +230,12 @@ function useHealthProfiles(recettes, ingredientsByRecette, repasTypes, favorites
     return (food) => {
       const key = foodKey(food)
       if (!cache.has(key)) {
-        const at = (g) => healthProfile([favoriteRow(food, g)], { glCtx, inflammationCtx, fodmapProfileOf })
+        const at = (g) => healthProfile([favoriteRow(food, g)], { glCtx, inflammationCtx, fodmapProfileOf, regimesOf })
         cache.set(key, { per100: at(100), small: at(1) })
       }
       return cache.get(key)
     }
-  }, [glCtx, inflammationCtx, fodmapProfileOf])
+  }, [glCtx, inflammationCtx, fodmapProfileOf, regimesOf])
 
   return { rowsById, profiles, themeNeeds, foodProfileOf, loading, fodmapFailed }
 }
@@ -282,7 +284,7 @@ export function useMealPlanner({ defaultStartDate } = {}) {
     randomMode: false,    // true : recettes tirées au hasard, sans tenir compte des macros
     bannedIds: [],        // recettes / repas types interdits (jamais tirés)
     pinnedIds: [],        // recettes / repas types imposés (forcément dans le plan)
-    health: NO_HEALTH,    // critères santé : { gl, fodmap, inflammation, minerals }, voir plannerHealth.js
+    health: NO_HEALTH,    // critères santé : { gl, fodmap, inflammation, minerals, regimes }, voir plannerHealth.js
     weekThemes: NO_WEEK_THEMES, // semaine type : un thème par jour, désactivée par défaut (weekThemes.js)
     reuseIngredients: false, // préférer des plats différents qui partagent leurs ingrédients (sharedIngredients.js)
     mealConfig: null,     // rempli au premier rendu utile (voir effectiveConfig)

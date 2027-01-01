@@ -52,7 +52,7 @@ describe('critères santé', () => {
   })
 
   it('oublie les critères enregistrés qui n’existent pas', () => {
-    expect(normalizeHealth({ gl: 'x', minerals: ['fer', 'sel'] })).toEqual({ gl: null, fodmap: null, inflammation: null, minerals: ['fer'] })
+    expect(normalizeHealth({ gl: 'x', minerals: ['fer', 'sel'] })).toEqual({ gl: null, fodmap: null, inflammation: null, minerals: ['fer'], regimes: [] })
     expect(normalizeHealth(undefined)).toEqual(NO_HEALTH)
   })
 })

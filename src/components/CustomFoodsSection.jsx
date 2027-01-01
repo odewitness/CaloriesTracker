@@ -23,6 +23,7 @@ import { useSettings } from '../hooks/useSettings'
 import { forgetCustomFodmap } from '../hooks/useFodmapProfile'
 import { forgetCustomGi } from '../hooks/useGlycemic'
 import { forgetCustomGroup } from '../hooks/useInflammation'
+import { forgetRegimeFood } from '../hooks/useRegimes'
 import { guessGroupFromName, foundLevel } from '../lib/inflammation'
 import { getInflammationGroup, inflammationGroupLabel, INFLAMMATION_GROUP_FAMILIES } from '../lib/inflammationData'
 import { InflammationPill } from './InflammationPanel'
@@ -696,6 +697,7 @@ const CustomFoodsSection = forwardRef(function CustomFoodsSection({ active, onFo
       forgetCustomFodmap(editingId)
       forgetCustomGi(editingId)
       forgetCustomGroup(editingId)
+      forgetRegimeFood(editingId)
       toast(editingId ? '✓ Aliment modifié !' : '✓ Aliment sauvegardé !'); resetForm(); setView('list'); load()
     }
     else toast('Erreur lors de la sauvegarde')

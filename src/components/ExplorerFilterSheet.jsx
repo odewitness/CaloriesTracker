@@ -1,4 +1,5 @@
 import React from 'react'
+import { REGIMES } from '../lib/regimes'
 import { INFLAMMATION_LEVELS, INFLAMMATION_LEVEL_LABEL } from '../lib/inflammation'
 import { useBackButton } from '../hooks/useBackButton'
 import { CLAIM_GROUPS, DEFAULT_FILTERS, chipLabel, COOKING_OPTIONS } from '../lib/ciqualExplorer'
@@ -54,6 +55,7 @@ export default function ExplorerFilterSheet({ filters, categories, fodmapEnabled
     (fodmapEnabled ? filters.fodmap.length : 0) +
     (glycemicEnabled && filters.lowGl ? 1 : 0) + (filters.inSeason ? 1 : 0) +
     (inflammationEnabled ? filters.inflammation.length : 0) +
+    filters.regimes.length +
     (filters.favoritesOnly ? 1 : 0) + (filters.showSeasonings ? 1 : 0) +
     (filters.fitsRemainingKcal ? 1 : 0)
 
@@ -149,6 +151,25 @@ export default function ExplorerFilterSheet({ filters, categories, fodmapEnabled
             </ChipGrid>
           </ExplorerSheetSection>
         )}
+
+        {/* ── Gluten, lactose et sucre ── les aliments « à vérifier » ne passent pas. */}
+        <ExplorerSheetSection
+          title="Gluten, lactose et sucre"
+          count={filters.regimes.length}
+          collapsible
+          defaultOpen={filters.regimes.length > 0}
+        >
+          <ChipGrid>
+            {REGIMES.map(r => (
+              <Chip
+                key={r.key}
+                label={r.label}
+                active={filters.regimes.includes(r.key)}
+                onClick={() => set({ regimes: toggleIn(filters.regimes, r.key) })}
+              />
+            ))}
+          </ChipGrid>
+        </ExplorerSheetSection>
 
         {/* ── FODMAP ──
             Seulement si l'affichage FODMAP est activé (Profil > FODMAP).

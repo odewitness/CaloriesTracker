@@ -12,6 +12,10 @@ export const DEFAULT_RECIPE_DISPLAY_PREFS = {
   showGlycemic: true,   // charge glycémique d'une portion (si activée dans le Profil)
   showFodmap:  true,    // niveau FODMAP d'une portion (si activé dans le Profil)
   showInflammation: true, // étiquette et note anti-inflammatoires (si activées dans le Profil)
+  showGluten:  true,    // étiquettes « sans gluten », etc. (voir regimes.js)
+  showLactose: true,
+  showRefinedSugar: true,
+  showAddedSugar: true,
   imageMode:   'thumb', // 'thumb' (miniature) | 'cover' (bandeau 16/10)
   layout:      'list',  // 'list' | 'grid'
 }

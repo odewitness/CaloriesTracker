@@ -16,6 +16,7 @@ import NutrientPanel from './NutrientPanel'
 import FodmapPanel from './FodmapPanel'
 import GlycemicPanel from './GlycemicPanel'
 import InflammationPanel from './InflammationPanel'
+import RegimesPanel from './RegimesPanel'
 import AddToJournalSheet from './AddToJournalSheet'
 import Loader from './Loader'
 
@@ -343,6 +344,8 @@ export default function ExplorerFoodModal({ food, onClose, foods, gaps, onPickFo
             <InflammationPanel food={full} qty={qty} />
 
             <FodmapPanel food={full} qty={qty} />
+
+            <RegimesPanel food={full} />
 
             <button
               className="btn-primary"

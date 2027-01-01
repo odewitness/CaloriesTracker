@@ -2,6 +2,7 @@ import React from 'react'
 import { X, LayoutGrid, List, Image as ImageIcon, RectangleHorizontal } from 'lucide-react'
 import { useBackButton } from '../hooks/useBackButton'
 import { Row, ToggleSwitch } from './profile/primitives'
+import { REGIMES } from '../lib/regimes'
 import { DEFAULT_RECIPE_DISPLAY_PREFS, isDefaultRecipeDisplayPrefs } from '../lib/recipeDisplayPrefs'
 
 const INFO_TOGGLES = [
@@ -12,6 +13,7 @@ const INFO_TOGGLES = [
   { key: 'showGlycemic', label: 'Charge glycémique', glycemic: true },
   { key: 'showFodmap', label: 'FODMAP', fodmap: true },
   { key: 'showInflammation', label: 'Score anti-inflammatoire', inflammation: true },
+  ...REGIMES.map(r => ({ key: r.pref, label: `Étiquette « ${r.label.toLowerCase()} »` })),
 ]
 
 const sectionLabel = {

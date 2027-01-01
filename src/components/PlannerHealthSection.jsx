@@ -1,11 +1,12 @@
 import React from 'react'
 import { AlertTriangle, Check } from 'lucide-react'
 import { GL_CRITERIA, DEFAULT_GL, glMealMax, FODMAP_CRITERIA, INFLAMMATION_CRITERIA, DEFAULT_INFLAMMATION, HEALTH_MINERALS, NO_HEALTH, richAmount, formatAmount } from '../lib/plannerHealth'
+import { REGIMES } from '../lib/regimes'
 import { getRecipeCategoryIcon } from '../lib/categoryIcons'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // PlannerHealthSection — « Que des recettes… » : critères santé du planificateur
-// (charge glycémique, FODMAP, inflammation, minéraux), cumulables. Chaque critère dit combien
+// (charge glycémique, FODMAP, inflammation, gluten, lactose, sucre, minéraux), cumulables. Chaque critère dit combien
 // de recettes passent, et le bas de la carte ce qu'il reste par catégorie, pour
 // voir l'effet avant de générer.
 //
@@ -69,12 +70,15 @@ function Choices({ options, value, onPick, countOf }) {
 
 export default function PlannerHealthSection({ health, onChange, countFor, remaining, fodmapFailed, mealCount }) {
   const set = (patch) => onChange({ ...health, ...patch })
-  const active = !!(health.gl || health.fodmap || health.inflammation || health.minerals.length)
+  const active = !!(health.gl || health.fodmap || health.inflammation || health.minerals.length || health.regimes?.length)
   const count = (patch) => countFor({ ...NO_HEALTH, ...patch })
   const glOptions = GL_CRITERIA.map(c => ({ ...c, hint: `${c.name} : ${glMealMax(c, mealCount)} au plus par repas, dessert compris. ${c.note}` }))
   const toggleMineral = (key) => set({
     minerals: health.minerals.includes(key) ? health.minerals.filter(k => k !== key) : [...health.minerals, key],
   })
+
+  const regimes = health.regimes || []
+  const toggleRegime = (key) => set({ regimes: regimes.includes(key) ? regimes.filter(k => k !== key) : [...regimes, key] })
 
   return (
     <div className="card" style={{ padding: '2px 14px 12px' }}>
@@ -112,6 +116,25 @@ export default function PlannerHealthSection({ health, onChange, countFor, remai
       >
         <Choices options={INFLAMMATION_CRITERIA} value={health.inflammation} onPick={inflammation => set({ inflammation })} countOf={inflammation => count({ inflammation })} />
       </CriterionRow>
+
+      <div style={{ borderTop: '1px solid var(--border)', padding: '11px 0 12px' }}>
+        <div style={{ fontSize: 14, fontWeight: 700 }}>Sans…</div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+          {REGIMES.map(r => {
+            const on = regimes.includes(r.key)
+            return (
+              <button key={r.key} aria-pressed={on} onClick={() => toggleRegime(r.key)} style={chipStyle(on)}>
+                {on && <Check size={13} />}{r.label} <span style={{ fontWeight: 500 }}>{count({ regimes: [r.key] })}</span>
+              </button>
+            )
+          })}
+        </div>
+        {regimes.length > 0 && (
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 7, lineHeight: 1.45 }}>
+            Les recettes avec un ingrédient « à vérifier » sont écartées. Tu peux le corriger dans la fiche de la recette, onglet Nutriments.
+          </div>
+        )}
+      </div>
 
       <div style={{ borderTop: '1px solid var(--border)', padding: '11px 0 12px' }}>
         <div style={{ fontSize: 14, fontWeight: 700 }}>Riches en…</div>

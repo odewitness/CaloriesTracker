@@ -11,10 +11,11 @@
 import { sumGl, glLevel, scaleGlRows, glSumLevel, GL_DAY_LOW_MAX, GL_DAY_MEDIUM_MAX } from './glycemic'
 import { evaluateMeal, FODMAP_GROUPS } from './fodmap'
 import { sumInflammation, averageLevel, formatNote } from './inflammation'
+import { REGIMES, REGIME_KEYS, regimeOf, recipeRegimes, matchesRegimes } from './regimes'
 import { MINERAL_FIELDS } from './nutrients'
 import { recipeReferenceWeight } from './recipeNutrition'
 
-export const NO_HEALTH = { gl: null, fodmap: null, inflammation: null, minerals: [] }
+export const NO_HEALTH = { gl: null, fodmap: null, inflammation: null, minerals: [], regimes: [] }
 
 // Charge glycémique : une zone sur la JOURNÉE (repère : moins de 80 = faible,
 // voir GL_DAY_LOW_MAX), répartie à parts égales entre les repas. `min` : en
@@ -72,11 +73,12 @@ export function normalizeHealth(h) {
     fodmap: FODMAP_CRITERIA.some(c => c.key === h?.fodmap) ? h.fodmap : null,
     inflammation: INFLAMMATION_CRITERIA.some(c => c.key === h?.inflammation) ? h.inflammation : null,
     minerals: (h?.minerals || []).filter(k => HEALTH_MINERALS.some(f => f.key === k)),
+    regimes: (h?.regimes || []).filter(k => REGIME_KEYS.includes(k)),
   }
 }
 
 export function hasHealthCriteria(h) {
-  return !!(h && (h.gl || h.fodmap || h.inflammation || h.minerals?.length))
+  return !!(h && (h.gl || h.fodmap || h.inflammation || h.minerals?.length || h.regimes?.length))
 }
 
 const glCriterion = (h) => GL_CRITERIA.find(c => c.key === h?.gl) || null
@@ -113,7 +115,7 @@ function scaleRows(rows, factor) {
 //   gl.upper : charge glycémique au pire, l'IG inconnu étant compté à 100 ;
 //   fodmap.loads : { [famille]: part de son seuil }.
 // Ces valeurs sont proportionnelles à la quantité mangée.
-export function healthProfile(rows, { glCtx, inflammationCtx, fodmapProfileOf, minerals = {} }) {
+export function healthProfile(rows, { glCtx, inflammationCtx, fodmapProfileOf, regimesOf = () => null, minerals = {} }) {
   const usable = rows.filter(r => r.qty_g > 0)
   const inflammation = sumInflammation(usable, inflammationCtx)
   const sum = sumGl(scaleGlRows(usable, 1).map((r, i) => ({ ...r, id: i })), glCtx)
@@ -136,13 +138,15 @@ export function healthProfile(rows, { glCtx, inflammationCtx, fodmapProfileOf, m
       level: inflammation.incomplete ? 'unknown' : inflammation.level,
     },
     minerals,
+    // « Sans gluten »… : tous les ingrédients comptent, même sans quantité.
+    regimes: recipeRegimes(rows, regimesOf),
   }
 }
 
 const maxLoad = (loads) => Math.max(0, ...Object.values(loads))
 
 // La recette passe-t-elle les critères, pour une brique de cette catégorie ?
-//   failed : 'gl' | 'fodmap' | 'inflammation' | clé de minéral, pour dire pourquoi elle est écartée ;
+//   failed : 'gl' | 'fodmap' | 'inflammation' | clé de regimes.js | clé de minéral, pour dire pourquoi elle est écartée ;
 //   minScale / maxScale : portions entre lesquelles elle les respecte encore
 //   (une double part double la charge glycémique et les FODMAP).
 // `mealCount` : nombre de repas du plan, pour la part de charge glycémique de chacun.
@@ -164,6 +168,7 @@ export function checkHealth(profile, health, categorie, mealCount) {
   }
   const inflammation = inflammationCriterion(health)
   if (inflammation && !inflammation.levels.includes(profile?.inflammation?.level)) failed.push('inflammation')
+  for (const key of health?.regimes || []) if (!matchesRegimes(profile?.regimes, [key])) failed.push(key)
   for (const key of health?.minerals || []) {
     const wanted = richAmount(HEALTH_MINERALS.find(f => f.key === key), categorie)
     const amount = profile?.minerals[key] || 0
@@ -187,6 +192,11 @@ export function describeFailure(profile, key, categorie) {
   if (key === 'inflammation') {
     if (!profile?.inflammation || profile.inflammation.level === 'unknown') return 'Score anti-inflammatoire incomplet'
     return `Score anti-inflammatoire trop bas (${formatNote(profile.inflammation.avg)})`
+  }
+  const regime = regimeOf(key)
+  if (regime) {
+    const r = profile?.regimes?.[key]
+    return r?.contains.length ? `Contient ${regime.what} (${r.contains[0]})` : `${regime.label} : à vérifier${r?.toCheck.length ? ` (${r.toCheck[0]})` : ''}`
   }
   const field = HEALTH_MINERALS.find(f => f.key === key)
   return `Pas assez riche en ${field.label.toLowerCase()} (${formatAmount(profile?.minerals[key] || 0)} ${field.unit}, il en faut ${formatAmount(richAmount(field, categorie))})`
@@ -230,6 +240,7 @@ export function createHealthGuard(health, { profileOf, foodProfileOf, mealCount 
       // À 1 g, seuls restent les niveaux dus au manque de données.
       const allowed = !!p && (!fodmap || fodmap.levels.includes(p.small.fodmap.level))
         && (!inflammation || ADDON_INFLAMMATION_LEVELS.includes(p.per100.inflammation?.level))
+        && matchesRegimes(p.per100.regimes, health.regimes)
       foodCache.set(food, { allowed, loads: toLoads(p?.per100) })
     }
     return foodCache.get(food)
@@ -264,7 +275,7 @@ export function createHealthGuard(health, { profileOf, foodProfileOf, mealCount 
     // Grammes de ce favori qu'on peut encore ajouter à un repas (`used` :
     // mealLoads du repas, null = repas vide). 0 = aucun.
     addonCapG: (food, used) => {
-      if (!keys.length && !inflammation) return Infinity
+      if (!keys.length && !inflammation && !health.regimes?.length) return Infinity
       const { allowed, loads } = foodInfo(food)
       if (!allowed) return 0
       let cap = Infinity
@@ -332,6 +343,7 @@ export function describeCriteria(health) {
   if (health?.gl) out.push(`CG ${glCriterion(health).label.toLowerCase()} par jour`)
   if (health?.fodmap) out.push(health.fodmap === 'moderate' ? 'FODMAP faibles ou modérés' : 'FODMAP faibles')
   if (health?.inflammation) out.push({ anti2: 'Anti-inflammatoires', anti1: 'Plutôt anti-inflammatoires', neutral: 'Sans les pro-inflammatoires' }[health.inflammation])
+  for (const r of REGIMES) if (health?.regimes?.includes(r.key)) out.push(r.label)
   for (const key of health?.minerals || []) out.push(`Riche en ${HEALTH_MINERALS.find(f => f.key === key).label.toLowerCase()}`)
   return out
 }

@@ -20,12 +20,16 @@ export function useRecipes() {
   const load = useCallback(async () => {
     if (!user) { setRecettes([]); setIngredientsByRecette({}); setLoading(false); return }
     setLoading(true)
-    const [{ data: recettesData }, ingredientsData] = await Promise.all([
-      supabase
+    const [recettesData, ingredientsData] = await Promise.all([
+      // fetchAllRows ici aussi : au-delà de 1000 recettes, les plus anciennes
+      // disparaissaient de la liste.
+      fetchAllRows(() => supabase
         .from('recettes')
         .select('*')
         .eq('user_id', user.id)
-        .order('created_at', { ascending: false }),
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: true }),
+      ).catch(e => { console.error('useRecipes recettes :', e); return [] }),
       // food_name + qty_g : utile pour la recherche ET pour l'affichage inline ;
       // source, référence, glucides et sucres : charge glycémique et FODMAP
       // d'une portion.

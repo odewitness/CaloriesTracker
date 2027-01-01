@@ -5,7 +5,9 @@
 // de durées (pas de temps de prépa/cuisson pour un repas type).
 // ─────────────────────────────────────────────────────────────────────────────
 
-export { filterByCategories } from './recipeSort'
+import { REGIMES } from './regimes'
+
+export { filterByCategories, filterByRegimes } from './recipeSort'
 export { filterBySeasons } from './seasons'
 
 export const SORT_FIELDS = [
@@ -22,7 +24,7 @@ export const SORT_BASES = [
 ]
 
 export const DEFAULT_SORT = {
-  primary: { field: 'nom', dir: 'asc' }, secondary: null, basis: 'total', categories: [], saisons: [],
+  primary: { field: 'nom', dir: 'asc' }, secondary: null, basis: 'total', categories: [], saisons: [], regimes: [],
 }
 
 function computeTotals(repas) {
@@ -84,9 +86,9 @@ export function isCustomSort(sort) {
 }
 
 export function isCustomFilter(sort) {
-  return (sort.categories || []).length > 0 || (sort.saisons || []).length > 0
+  return (sort.categories || []).length > 0 || (sort.saisons || []).length > 0 || (sort.regimes || []).length > 0
 }
 
 export function describeActiveFilters(sort) {
-  return [...(sort.categories || []), ...(sort.saisons || [])]
+  return [...(sort.categories || []), ...(sort.saisons || []), ...REGIMES.filter(r => sort.regimes?.includes(r.key)).map(r => r.label.toLowerCase())]
 }

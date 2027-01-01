@@ -1,4 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react'
+import { resolveRegimes, matchesRegimes } from '../lib/regimes'
+import { useRegimeCorrections } from '../hooks/useRegimes'
 import { memoFoodInflammation, foundLevel, passesInflammationFilter } from '../lib/inflammation'
 import { InflammationPill } from '../components/InflammationPanel'
 import { useLocation } from 'react-router-dom'
@@ -299,6 +301,7 @@ export default function ExplorerPage() {
   const fodmapEnabled = !!settings.fodmap?.enabled
   const glycemicEnabled = !!settings.glycemie?.enabled
   const inflammationEnabled = !!settings.inflammation?.enabled
+  const regimeCorrection = useRegimeCorrections()
   const toast = useToast()
 
   const today = useMemo(() => todayStr(), [])
@@ -397,6 +400,12 @@ export default function ExplorerPage() {
     if (inflammationEnabled && filters.inflammation?.length) {
       list = list.filter(f => passesInflammationFilter(f, filters.inflammation))
     }
+    if (filters.regimes?.length) {
+      list = list.filter(f => matchesRegimes(resolveRegimes(
+        { nom: f.alim_nom, categorie: f.categorie, sucres: f.sucres, lactose: f.lactose },
+        { stored: f.regimes, correction: regimeCorrection('ciqual', f.alim_code) },
+      ), filters.regimes))
+    }
     // Classement par portion : seuls les aliments ayant une portion renseignée
     // en base sont comparables entre eux (voir hasDeclaredPortion). Ne
     // s'applique qu'aux nutriments réels : `base` peut valoir 'portion' en
@@ -407,7 +416,7 @@ export default function ExplorerPage() {
     // un critère invisible et sans rapport avec le tri affiché.
     if (sort.base === 'portion' && !sortField.virtual) list = list.filter(hasDeclaredPortion)
     return sortFoods(list, sort, getUsage)
-  }, [foods, filters, sort, isFavorite, remaining, usageMap, sortField, fodmapEnabled, glycemicEnabled, inflammationEnabled])
+  }, [foods, filters, sort, isFavorite, remaining, usageMap, sortField, fodmapEnabled, glycemicEnabled, inflammationEnabled, regimeCorrection])
 
   // Suggestion à deux aliments (voir suggestCombo) : reste réservée à « tient
   // dans mes calories restantes » coché, c'est le seul cas où combiner deux
@@ -516,6 +525,7 @@ export default function ExplorerPage() {
     (fodmapEnabled ? filters.fodmap.length : 0) +
     (glycemicEnabled && filters.lowGl ? 1 : 0) + (filters.inSeason ? 1 : 0) +
     (inflammationEnabled ? filters.inflammation.length : 0) +
+    filters.regimes.length +
     (filters.favoritesOnly ? 1 : 0) + (filters.fitsRemainingKcal ? 1 : 0)
 
   return (

@@ -4,6 +4,7 @@ import NutrientPanel from './NutrientPanel'
 import FodmapPanel from './FodmapPanel'
 import GlycemicPanel from './GlycemicPanel'
 import InflammationPanel from './InflammationPanel'
+import RegimesPanel from './RegimesPanel'
 import { ALL_NUTRIENT_KEYS } from '../lib/nutrients'
 import { entryToFood } from '../lib/journalEntry'
 import { useBackButton } from '../hooks/useBackButton'
@@ -161,6 +162,8 @@ export default function FoodDetailModal({ entry, onUpdate, onClose, onBack, onOp
           <InflammationPanel food={fodmapFood} qty={qty} ingredientsDetail={entry.ingredients_detail} />
 
           <FodmapPanel food={fodmapFood} qty={qty} ingredientsDetail={entry.ingredients_detail} />
+
+          {entry.meal !== 'Compléments' && <RegimesPanel food={fodmapFood} />}
 
           {isRecipeEntry && (
             <div style={{ marginTop: 16 }}>

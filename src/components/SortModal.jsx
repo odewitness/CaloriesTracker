@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { X } from 'lucide-react'
 import { useBackButton } from '../hooks/useBackButton'
 import { SORT_FIELDS, GLYCEMIC_SORT_FIELD, GL_FILTER_LEVELS, FODMAP_SORT_FIELD, FODMAP_FILTER_LEVELS, INFLAMMATION_SORT_FIELD, INFLAMMATION_FILTER_LEVELS, SORT_BASES, PREP_TIME_RANGES, COOK_TIME_RANGES, REST_TIME_RANGES, describeSortField } from '../lib/recipeSort'
+import { REGIMES, regimeOf } from '../lib/regimes'
 import { RECIPE_CATEGORIES } from '../lib/recipeCategories'
 import { SEASONS, getSeasonIcon } from '../lib/seasons'
 import { getRecipeCategoryIcon } from '../lib/categoryIcons'
@@ -46,6 +47,7 @@ export default function SortModal({ value, onChange, onClose, glycemicEnabled = 
   const [basis, setBasis]                   = useState(value.basis || 'per100g')
   const [categories, setCategories]         = useState(value.categories || [])
   const [seasons, setSeasons]               = useState(value.saisons || [])
+  const [regimes, setRegimes]               = useState(value.regimes || [])
   const [selectedSources, setSelectedSources] = useState(value.sources || [])
   const [prepRanges, setPrepRanges]         = useState(value.prepRanges || [])
   const [cookRanges, setCookRanges]         = useState(value.cookRanges || [])
@@ -70,7 +72,10 @@ export default function SortModal({ value, onChange, onClose, glycemicEnabled = 
   const rangeSetters = { prepRanges: setPrepRanges, cookRanges: setCookRanges, restRanges: setRestRanges }
   const rangeValues  = { prepRanges, cookRanges, restRanges }
 
-  const filterCount = categories.length + seasons.length + selectedSources.length + prepRanges.length + cookRanges.length + restRanges.length + glLevels.length + fodmapLevels.length + inflammationLevels.length
+  const toggleRegime = (key) =>
+    setRegimes(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key])
+
+  const filterCount = regimes.length + categories.length + seasons.length + selectedSources.length + prepRanges.length + cookRanges.length + restRanges.length + glLevels.length + fodmapLevels.length + inflammationLevels.length
   const sortIsCustom = primaryField !== 'nom' || primaryDir !== 'asc' || !!secondaryField || basis === 'portion'
 
   // Résumé des filtres + du tri actifs, chacun retirable d'un tap sans avoir
@@ -107,6 +112,9 @@ export default function SortModal({ value, onChange, onClose, glycemicEnabled = 
       label: `Inflammation : ${INFLAMMATION_FILTER_LEVELS.find(l => l.key === key)?.label.toLowerCase() || ''}`,
       onRemove: () => toggleRange(setInflammationLevels)(key),
     })),
+    ...regimes.map(key => ({
+      id: `regime:${key}`, label: regimeOf(key)?.label, onRemove: () => toggleRegime(key),
+    })),
     ...(primaryField !== 'nom' || primaryDir !== 'asc' ? [{
       id: 'sort-primary',
       label: `Trier : ${describeSortField({ field: primaryField, dir: primaryDir }, basis)}`,
@@ -131,6 +139,7 @@ export default function SortModal({ value, onChange, onClose, glycemicEnabled = 
       basis,
       categories,
       saisons: seasons,
+      regimes,
       sources: selectedSources,
       prepRanges,
       cookRanges,
@@ -146,7 +155,7 @@ export default function SortModal({ value, onChange, onClose, glycemicEnabled = 
     setPrimaryField('nom'); setPrimaryDir('asc')
     setSecondaryField(null); setSecondaryDir('desc')
     setBasis('per100g')
-    setCategories([]); setSeasons([]); setSelectedSources([])
+    setCategories([]); setSeasons([]); setRegimes([]); setSelectedSources([])
     setPrepRanges([]); setCookRanges([]); setRestRanges([])
     setGlLevels([])
     setFodmapLevels([])
@@ -239,6 +248,22 @@ export default function SortModal({ value, onChange, onClose, glycemicEnabled = 
                     style={categories.includes(cat) ? undefined : { background: 'var(--gray-bg)', color: 'var(--text-muted)' }}
                   >
                     {getRecipeCategoryIcon(cat)} {cat}
+                  </button>
+                ))}
+              </div>
+
+              <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '.5px', marginBottom: 9 }}>
+                Gluten, lactose et sucre
+              </div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 20 }}>
+                {REGIMES.map(({ key, label, icon }) => (
+                  <button
+                    key={key}
+                    onClick={() => toggleRegime(key)}
+                    className="chip"
+                    style={regimes.includes(key) ? undefined : { background: 'var(--gray-bg)', color: 'var(--text-muted)' }}
+                  >
+                    {icon} {label}
                   </button>
                 ))}
               </div>

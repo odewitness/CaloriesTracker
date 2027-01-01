@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { X } from 'lucide-react'
 import { useBackButton } from '../hooks/useBackButton'
 import { SORT_FIELDS, SORT_BASES, describeSortField } from '../lib/mealTemplateSort'
+import { REGIMES, regimeOf } from '../lib/regimes'
 import { RECIPE_CATEGORIES } from '../lib/recipeCategories'
 import { SEASONS, getSeasonIcon } from '../lib/seasons'
 import { getRecipeCategoryIcon } from '../lib/categoryIcons'
@@ -22,6 +23,7 @@ export default function MealTemplateSortModal({ value, onChange, onClose }) {
   const [basis, setBasis]                   = useState(value.basis || 'total')
   const [categories, setCategories]         = useState(value.categories || [])
   const [seasons, setSeasons]               = useState(value.saisons || [])
+  const [regimes, setRegimes]               = useState(value.regimes || [])
 
   // Si le critère secondaire devient identique au principal, on l'efface
   useEffect(() => { if (secondaryField === primaryField) setSecondaryField(null) }, [primaryField]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -32,7 +34,10 @@ export default function MealTemplateSortModal({ value, onChange, onClose }) {
   const toggleSeason = (s) =>
     setSeasons(prev => prev.includes(s) ? prev.filter(x => x !== s) : [...prev, s])
 
-  const filterCount = categories.length + seasons.length
+  const toggleRegime = (key) =>
+    setRegimes(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key])
+
+  const filterCount = regimes.length + categories.length + seasons.length
   const sortIsCustom = primaryField !== 'nom' || primaryDir !== 'asc' || !!secondaryField || basis === 'portion'
 
   const activeChips = [
@@ -41,6 +46,9 @@ export default function MealTemplateSortModal({ value, onChange, onClose }) {
     })),
     ...seasons.map(s => ({
       id: `season:${s}`, label: `${getSeasonIcon(s)} ${s}`, onRemove: () => toggleSeason(s),
+    })),
+    ...regimes.map(key => ({
+      id: `regime:${key}`, label: regimeOf(key)?.label, onRemove: () => toggleRegime(key),
     })),
     ...(primaryField !== 'nom' || primaryDir !== 'asc' ? [{
       id: 'sort-primary',
@@ -66,6 +74,7 @@ export default function MealTemplateSortModal({ value, onChange, onClose }) {
       basis,
       categories,
       saisons: seasons,
+      regimes,
     })
     onClose()
   }
@@ -74,7 +83,7 @@ export default function MealTemplateSortModal({ value, onChange, onClose }) {
     setPrimaryField('nom'); setPrimaryDir('asc')
     setSecondaryField(null); setSecondaryDir('desc')
     setBasis('total')
-    setCategories([]); setSeasons([])
+    setCategories([]); setSeasons([]); setRegimes([])
   }
 
   return (
@@ -161,6 +170,22 @@ export default function MealTemplateSortModal({ value, onChange, onClose }) {
                     style={categories.includes(cat) ? undefined : { background: 'var(--gray-bg)', color: 'var(--text-muted)' }}
                   >
                     {getRecipeCategoryIcon(cat)} {cat}
+                  </button>
+                ))}
+              </div>
+
+              <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '.5px', marginBottom: 9 }}>
+                Gluten, lactose et sucre
+              </div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 20 }}>
+                {REGIMES.map(({ key, label, icon }) => (
+                  <button
+                    key={key}
+                    onClick={() => toggleRegime(key)}
+                    className="chip"
+                    style={regimes.includes(key) ? undefined : { background: 'var(--gray-bg)', color: 'var(--text-muted)' }}
+                  >
+                    {icon} {label}
                   </button>
                 ))}
               </div>
