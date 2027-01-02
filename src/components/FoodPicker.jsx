@@ -61,7 +61,8 @@ const BarcodeScanner = lazyWithReload(() => import('./BarcodeScanner'))
 //                    récents/suggestions aux aliments perso catégorisés
 //                    « Compléments alimentaires » (Ciqual/OFF/recettes n'ayant
 //                    jamais cette catégorie, ils sont exclus). Utilisé par
-//                    AddFoodModal quand meal === SUPPLEMENT_MEAL.
+//                    AddFoodModal quand meal === SUPPLEMENT_MEAL et par
+//                    PlanMealModal pour planifier un complément.
 //   onConfirm(food, qty) — appelé à la validation ; le CALLER se charge de
 //                          transformer (food, qty) en objet persistable via
 //                          scaleFood() de lib/nutrients.js, avec ses propres
@@ -168,6 +169,9 @@ export default function FoodPicker({
       .catch(e => { console.error('recherche de recettes :', e); recipeListRef.current = null; return [] })
     return recipeListRef.current
   }
+  // Tous les compléments de l'utilisateur (onlyComplements) : il y en a peu, on
+  // les propose d'emblée et on cherche dedans sans tenir compte des accents.
+  const [allComplements, setAllComplements] = useState(null) // null = chargement
   const searchRef = useRef(null)
   const timerRef = useRef(null)
   // Numéro de la recherche en cours : incrémenté à chaque appel de doSearch.
@@ -261,6 +265,34 @@ export default function FoodPicker({
     return () => clearTimeout(t)
   }, [step])
 
+  useEffect(() => {
+    if (!onlyComplements || !user?.id) return
+    let cancelled = false
+    supabase
+      .from('aliments_custom')
+      .select('*')
+      .eq('user_id', user.id)
+      .eq('categorie', COMPLEMENT_CATEGORY)
+      .order('nom')
+      .then(({ data, error }) => {
+        if (cancelled) return
+        if (error) toast('Impossible de charger tes compléments')
+        setAllComplements((data || []).map(c => ({ ...c, alim_nom: c.nom, _source: 'custom', _fresh: true })))
+      })
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onlyComplements, user?.id])
+
+  // Compléments pas encore montrés plus haut (favoris, suggestions, récents).
+  const otherComplements = () => {
+    const shown = new Set([
+      ...displayFavorites.map(f => f.food_ref_id),
+      ...(meal ? displayMealSuggestions : []).map(f => f.id),
+      ...recentsMerged.map(f => f.id),
+    ])
+    return (allComplements || []).filter(c => !shown.has(c.id))
+  }
+
   const doSearch = useCallback(async (q) => {
     const seq = ++searchSeq.current
     if (!q || q.length < 2) { setResults([]); return }
@@ -270,21 +302,7 @@ export default function FoodPicker({
     // « Compléments alimentaires » — seuls les aliments perso peuvent l'être
     // (voir lib/foodCategories.js), donc on cherche uniquement là.
     if (onlyComplements) {
-      const { data } = await supabase
-        .from('aliments_custom')
-        .select('*')
-        .eq('user_id', user.id)
-        .eq('categorie', COMPLEMENT_CATEGORY)
-        .ilike('nom', `%${q}%`)
-        .limit(25)
-      if (seq !== searchSeq.current) return
-      setResults((data || []).map(c => ({
-        ...c,
-        alim_nom: c.nom,
-        categorie: c.categorie,
-        _source: 'custom',
-        _fresh: true,
-      })))
+      setResults(searchRecipesByName(allComplements || [], q))
       setSearching(false)
       return
     }
@@ -366,7 +384,13 @@ export default function FoodPicker({
     const ciqualResults = ciqualRes.data || []
     setResults([...recettesMapped.slice(0, wanted), ...ciqualResults, ...customMapped, ...recettesMapped.slice(wanted)])
     setSearching(false)
-  }, [user, searchSource, includeRecipes, onlyComplements])
+  }, [user, searchSource, includeRecipes, onlyComplements, allComplements])
+
+  // Nom tapé avant l'arrivée de la liste des compléments : on relance.
+  useEffect(() => {
+    if (onlyComplements && allComplements && query.length >= 2) doSearch(query)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allComplements])
 
   const handleQuery = (v) => {
     setQuery(v)
@@ -926,13 +950,33 @@ const selectHistoryQty = (g) => {
                     </>
                   )}
 
-                  {(searchSource === 'off' || (displayFavorites.length === 0 && recentsMerged.length === 0 && displayMealSuggestions.length === 0)) && (
+                  {onlyComplements && otherComplements().length > 0 && (
+                    <>
+                      <div className="section-title" style={{ marginTop: displayFavorites.length + recentsMerged.length > 0 ? 16 : 4 }}>
+                        {displayFavorites.length + recentsMerged.length > 0 ? 'Mes autres compléments' : 'Mes compléments'}
+                      </div>
+                      {otherComplements().map(food => (
+                        <FoodRow
+                          key={food.id}
+                          food={food}
+                          isFav={isFavorite(food)}
+                          onSelect={selectFood}
+                          onToggleFav={toggleFavorite}
+                          top10Gaps={top10Gaps}
+                        />
+                      ))}
+                    </>
+                  )}
+
+                  {onlyComplements && allComplements?.length === 0 && (
+                    <EmptyState>Aucun complément pour l'instant : crée-le depuis l'onglet Aliments</EmptyState>
+                  )}
+
+                  {!onlyComplements && (searchSource === 'off' || (displayFavorites.length === 0 && recentsMerged.length === 0 && displayMealSuggestions.length === 0)) && (
                     <EmptyState>
-                      {onlyComplements
-                        ? 'Tape le nom d\'un complément (au moins 2 caractères)'
-                        : searchSource === 'off'
-                          ? 'Tape le nom d\'un produit emballé (marque, référence…)'
-                          : 'Tape au moins 2 caractères'}
+                      {searchSource === 'off'
+                        ? 'Tape le nom d\'un produit emballé (marque, référence…)'
+                        : 'Tape au moins 2 caractères'}
                     </EmptyState>
                   )}
                 </>

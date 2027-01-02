@@ -8,6 +8,11 @@
 export const CHANGELOG = [
   {
     date: '2027-01-02',
+    title: 'Planifier un complément : seulement tes compléments',
+    description: "Dans le calendrier, quand tu planifies un complément, tu vois directement la liste de tes compléments, sans aliments ni recettes au milieu. C'est pareil quand tu en ajoutes un à ta journée, et la recherche ne tient plus compte des accents.",
+  },
+  {
+    date: '2027-01-02',
     title: 'Des grammages lisibles dans tes repas prévus',
     description: "Quand le planificateur prépare tes repas, les quantités s'arrêtent à 2 chiffres après la virgule, au lieu d'une suite de chiffres sans fin. Celles déjà dans ton journal s'affichent correctement aussi.",
   },

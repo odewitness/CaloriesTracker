@@ -252,34 +252,34 @@ export default function CalendarPage() {
           d'abord). « Planifier… » déplie le choix repas / complément. */}
       <div style={{ margin: '6px 0 18px' }}>
         {showPlanChoice ? (
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <button
               onClick={() => { setPlanModal('repas'); setShowPlanChoice(false) }}
               style={{
-                flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+                display: 'flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap',
                 background: 'var(--green-light)', color: 'var(--green-dark)',
-                border: 'none', borderRadius: 10, padding: '9px 12px',
-                fontSize: 12.5, fontWeight: 700, fontFamily: 'var(--font)',
+                border: 'none', borderRadius: 999, padding: '7px 12px',
+                fontSize: 12, fontWeight: 700, fontFamily: 'var(--font)',
               }}
             >
-              <Plus size={14} /> Un repas
+              <Plus size={13} /> Un repas
             </button>
             <button
               onClick={() => { setPlanModal('complement'); setShowPlanChoice(false) }}
               style={{
-                flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+                display: 'flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap',
                 background: 'var(--purple-light)', color: 'var(--purple)',
-                border: 'none', borderRadius: 10, padding: '9px 12px',
-                fontSize: 12.5, fontWeight: 700, fontFamily: 'var(--font)',
+                border: 'none', borderRadius: 999, padding: '7px 12px',
+                fontSize: 12, fontWeight: 700, fontFamily: 'var(--font)',
               }}
             >
-              <Pill size={14} /> Des compléments
+              <Pill size={13} /> Un complément
             </button>
             <button
               onClick={() => setShowPlanChoice(false)}
               aria-label="Annuler"
               className="btn-icon"
-              style={{ color: 'var(--text-hint)', flexShrink: 0 }}
+              style={{ color: 'var(--text-hint)', flexShrink: 0, marginLeft: 'auto' }}
             >
               <X size={16} />
             </button>

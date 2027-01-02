@@ -422,6 +422,8 @@ export default function PlanMealModal({ kind = 'repas', presetSource, defaultDat
         title={isComplement ? 'Planifier un complément' : 'Planifier un aliment'}
         confirmLabel="Continuer"
         contextLabel="Choisis ensuite le(s) jour(s)"
+        onlyComplements={isComplement}
+        includeRecipes={!isComplement}
         onConfirm={async (food, qty) => {
           const scaled = scaleFood(food, qty)
           setSource({ nom: scaled.food_name, items: [scaled], sourceType: 'libre', sourceId: null })
