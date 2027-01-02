@@ -12,6 +12,7 @@ import { getRecipeCategoryIcon } from '../lib/categoryIcons'
 import EmptyState from './EmptyState'
 import GlycemicLine from './GlycemicLine'
 import InflammationLine from './InflammationLine'
+import { roundQty } from '../lib/nutrients'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Extrait de MealTemplatesSection.jsx, pour être réutilisable comme "page dédiée"
@@ -179,7 +180,7 @@ export default function EditMealTemplatePage({ repas, onSave, onClose }) {
               </div>
               <input
                 type="number"
-                value={item._qtyText ?? item.qty_g}
+                value={item._qtyText ?? roundQty(item.qty_g)}
                 onChange={e => updateItemQty(i, e.target.value)}
                 style={{ width: 60, textAlign: 'center', border: '1px solid var(--border)', borderRadius: 6, padding: '5px', fontSize: 13, fontWeight: 600, fontFamily: 'var(--font)', outline: 'none', background: 'var(--gray-bg)' }}
               />

@@ -180,6 +180,12 @@ export function scaleNutrients(item, factor) {
   return out
 }
 
+// Grammage lisible : 2 chiffres après la virgule au plus (517,6666… → 517,67).
+// Une dose plus petite (capsule de quelques mg) garde sa valeur exacte.
+export function roundQty(g) {
+  return Math.round(g * 100) / 100 || g
+}
+
 // Nombre saisi à la main : accepte la virgule, NaN si vide ou invalide.
 export function parseDecimal(value) {
   return parseFloat(String(value ?? '').replace(',', '.'))

@@ -17,7 +17,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { fmt } from './dates'
-import { scaleFood, ALL_NUTRIENT_KEYS } from './nutrients'
+import { scaleFood, ALL_NUTRIENT_KEYS, roundQty } from './nutrients'
 
 const BASE_NUM_KEYS = [
   'qty_g', 'energie_kcal', 'proteines', 'glucides', 'lipides', 'fibres',
@@ -101,7 +101,7 @@ function scaleAbsoluteItem(item, factor) {
     const v = item[k]
     if (typeof v === 'number') out[k] = parseFloat((v * factor).toFixed(4))
   }
-  if (out.qty_g == null) out.qty_g = 0
+  out.qty_g = out.qty_g == null ? 0 : roundQty(out.qty_g)
   return out
 }
 
@@ -160,7 +160,7 @@ export function planToPlannedRows(plan, ctx) {
           const base = per100 ? { ...per100 } : (rec || {})
           const single = scaleFood(
             { ...base, alim_nom: it.nom, _source: 'recette', id: it.id },
-            (portionG || 0) * portions,
+            roundQty((portionG || 0) * portions),
           )
           // `portions` conservé sur l'item : addPlannedItems (liste de courses)
           // ignore `qty_g` d'un item recette et ré-explose depuis

@@ -6,7 +6,7 @@ import { GlPill, RecipeRowsGlycemic } from './GlycemicPanel'
 import FoodDetailModal from './FoodDetailModal'
 import RecipePhoto from './RecipePhoto'
 import CookModeButton from './CookModeButton'
-import { ALL_NUTRIENT_KEYS } from '../lib/nutrients'
+import { ALL_NUTRIENT_KEYS, roundQty } from '../lib/nutrients'
 import { useBackButton } from '../hooks/useBackButton'
 import { useWakeLock } from '../hooks/useWakeLock'
 import { useSettings } from '../hooks/useSettings'
@@ -673,7 +673,7 @@ export default function RecipeDetailModal({ recette, ingredients, ingredientsLoa
           )}
           {onPlan && (
             <button
-              onClick={() => onPlan({ nom: recette.nom, items: scaledIngredients, sourceType: 'recette', sourceId: recette.id })}
+              onClick={() => onPlan({ nom: recette.nom, items: scaledIngredients.map(i => ({ ...i, qty_g: roundQty(i.qty_g) })), sourceType: 'recette', sourceId: recette.id })}
               style={{ width: 44, height: 44, borderRadius: 13, background: 'var(--purple-light)', color: 'var(--purple)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
               aria-label="Planifier"
               title="Planifier"

@@ -5,6 +5,7 @@ import { useBackButton } from '../hooks/useBackButton'
 import FoodDetailModal from './FoodDetailModal'
 import EmptyState from './EmptyState'
 import { limitNote } from '../lib/nutrientStatus'
+import { roundQty } from '../lib/nutrients'
 
 function fmtVal(val, unit) {
   if (val == null) return '—'
@@ -105,7 +106,7 @@ const rows = useMemo(() => {
                           </span>
                         )}
                         {single && r.entries[0].qty_g
-                          ? <span style={{ color: 'var(--text-hint)', fontWeight: 400 }}>{` · ${r.entries[0].qty_g}g`}</span>
+                          ? <span style={{ color: 'var(--text-hint)', fontWeight: 400 }}>{` · ${roundQty(r.entries[0].qty_g)}g`}</span>
                           : !single
                             ? <span style={{ color: 'var(--text-hint)', fontWeight: 400 }}>{` · ×${r.count}`}</span>
                             : null}

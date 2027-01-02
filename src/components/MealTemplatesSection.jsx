@@ -33,6 +33,7 @@ import { useSettings } from '../hooks/useSettings'
 import { sumGl, scaleGlRows, glSumText, glSumLevel } from '../lib/glycemic'
 import Loader from './Loader'
 import EmptyState from './EmptyState'
+import { roundQty } from '../lib/nutrients'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Ce fichier est l'ex-MealsPage.jsx, extrait pour vivre comme 3e onglet de
@@ -175,7 +176,7 @@ function MealTemplateCard({ repas, glycemicCtx = null, inflammationCtx = null, r
               }}
             >
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.food_name}</span>
-              <span style={{ flexShrink: 0, fontWeight: 600, color: 'var(--text)' }}>{item.qty_g} g</span>
+              <span style={{ flexShrink: 0, fontWeight: 600, color: 'var(--text)' }}>{roundQty(item.qty_g)} g</span>
             </div>
           ))}
           <div style={{ paddingTop: 10 }}>

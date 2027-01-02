@@ -1,4 +1,4 @@
-import { ALL_NUTRIENT_KEYS } from './nutrients'
+import { ALL_NUTRIENT_KEYS, roundQty } from './nutrients'
 
 // Le journal stocke des valeurs déjà mises à l'échelle de qty_g (pas des
 // valeurs /100g) — on doit donc "dé-proportionner" pour reconstruire un objet
@@ -18,7 +18,7 @@ export function entryToFood(entry) {
     lipides: parseFloat(((entry.lipides || 0) * f).toFixed(2)),
     fibres: parseFloat(((entry.fibres || 0) * f).toFixed(2)),
     // Pas de portions connues en base → on propose la dernière quantité utilisée.
-    portions: entry.qty_g ? [{ label: 'Dernière quantité', g: entry.qty_g }] : [],
+    portions: entry.qty_g ? [{ label: 'Dernière quantité', g: roundQty(entry.qty_g) }] : [],
     _source: entry.food_source,
   }
   for (const key of ALL_NUTRIENT_KEYS) {

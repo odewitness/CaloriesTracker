@@ -29,6 +29,7 @@ import FoodRow from './FoodRow'
 import FavSortToggle from './FavSortToggle'
 import Loader from './Loader'
 import EmptyState from './EmptyState'
+import { roundQty } from '../lib/nutrients'
 
 const BarcodeScanner = lazyWithReload(() => import('./BarcodeScanner'))
 
@@ -520,7 +521,7 @@ const selectFood = async (food) => {
     setDoseCountText(String(Math.round((defaultPortion / doseUnit) * 100) / 100))
   } else {
     const defaultPortion = defaultQty || enriched.portions?.[0]?.g || 100
-    setQty(String(defaultPortion))
+    setQty(String(roundQty(defaultPortion)))
     setDoseCountText('1')
   }
   setSubtractMode(false)
@@ -1026,9 +1027,9 @@ const selectHistoryQty = (g) => {
                           <button
                             key={i}
                             className="chip"
-                            onClick={() => { setQty(String(p.g)); setPortionUnit(p); setPortionCountText('1') }}
+                            onClick={() => { setQty(String(roundQty(p.g))); setPortionUnit(p); setPortionCountText('1') }}
                           >
-                            {p.label} · {p.g}g
+                            {p.label} · {roundQty(p.g)}g
                           </button>
                         ))}
                         <button

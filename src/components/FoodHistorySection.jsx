@@ -1,6 +1,7 @@
 import React from 'react'
 import { History } from 'lucide-react'
 import { useFoodHistory } from '../hooks/useFoodHistory'
+import { roundQty } from '../lib/nutrients'
 
 function formatDate(dateStr) {
   return new Date(dateStr + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })
@@ -27,7 +28,7 @@ export default function FoodHistorySection({ food, onSelect }) {
         {history.map((h, i) => (
           <div
             key={h.id}
-            onClick={() => onSelect?.(h.qty_g)}
+            onClick={() => onSelect?.(roundQty(h.qty_g))}
             style={{
               display: 'flex', alignItems: 'center', justifyContent: 'space-between',
               padding: '7px 10px',
@@ -37,7 +38,7 @@ export default function FoodHistorySection({ food, onSelect }) {
             }}
           >
             <span style={{ color: 'var(--text-muted)' }}>{formatDate(h.date)}</span>
-            <span style={{ fontWeight: 700 }}>{h.qty_g} g</span>
+            <span style={{ fontWeight: 700 }}>{roundQty(h.qty_g)} g</span>
           </div>
         ))}
       </div>

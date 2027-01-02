@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react'
 import { X, Search, Check, ArrowLeft, Minus, Plus } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
-import { scaleNutrients } from '../lib/nutrients'
+import { scaleNutrients, roundQty } from '../lib/nutrients'
 import { useBackButton } from '../hooks/useBackButton'
 import Loader from './Loader'
 import EmptyState from './EmptyState'
@@ -238,7 +238,7 @@ function MealItemPicker({ repas, onBack, onAdd, onClose }) {
               <div style={{ flex: 1, minWidth: 0, opacity: sel ? 1 : 0.5 }}>
                 <div style={{ fontSize: 13, fontWeight: 600 }}>{it.food_name}</div>
               </div>
-              <span style={{ fontSize: 12, color: 'var(--text-muted)', flexShrink: 0, opacity: sel ? 1 : 0.5 }}>{it.qty_g} g</span>
+              <span style={{ fontSize: 12, color: 'var(--text-muted)', flexShrink: 0, opacity: sel ? 1 : 0.5 }}>{roundQty(it.qty_g)} g</span>
             </button>
           )
         })}

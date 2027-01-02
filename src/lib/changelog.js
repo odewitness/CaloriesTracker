@@ -8,6 +8,11 @@
 export const CHANGELOG = [
   {
     date: '2027-01-02',
+    title: 'Des grammages lisibles dans tes repas prévus',
+    description: "Quand le planificateur prépare tes repas, les quantités s'arrêtent à 2 chiffres après la virgule, au lieu d'une suite de chiffres sans fin. Celles déjà dans ton journal s'affichent correctement aussi.",
+  },
+  {
+    date: '2027-01-02',
     title: 'Il te manque un ingrédient ? Remplace-le juste pour cette fois',
     description: "Quand tu ajoutes une recette à ta journée, ouvre « Modifier ou remplacer des ingrédients » et touche les flèches à côté d'un ingrédient pour en choisir un autre. Tu peux aussi le faire après coup : touche la recette dans ta journée, puis « Modifier les ingrédients ». Ta recette enregistrée ne change pas.",
   },

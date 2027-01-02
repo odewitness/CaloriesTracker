@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react'
 import { Pencil, Trash2, Check, X } from 'lucide-react'
-import { scaleNutrients, parseDecimal } from '../lib/nutrients'
+import { scaleNutrients, parseDecimal, roundQty } from '../lib/nutrients'
 import { rescaleIngredientsDetail } from '../lib/ingredientsDetail'
 import { useBackButton } from '../hooks/useBackButton'
 
@@ -25,7 +25,7 @@ import { useBackButton } from '../hooks/useBackButton'
 
 function EditForm({ entry, onSave, onCancel }) {
   useBackButton(onCancel)
-  const [qty, setQty] = useState(String(entry.qty_g))
+  const [qty, setQty] = useState(String(roundQty(entry.qty_g)))
   const [kcal, setKcal] = useState(entry.energie_kcal)
   const [prot, setProt] = useState(entry.proteines)
   const [gluc, setGluc] = useState(entry.glucides)
@@ -119,7 +119,7 @@ export default function EditableFoodRow({ entry, onSave, onDelete, onOpenDetail,
       >
         <div style={{ fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{entry.food_name}</div>
         <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 1 }}>
-          {entry.qty_g}g &nbsp;·&nbsp;
+          {roundQty(entry.qty_g)}g &nbsp;·&nbsp;
           <span className="c-prot">P {Math.round(entry.proteines || 0)}g</span>&nbsp;
           <span className="c-gluc">G {Math.round(entry.glucides || 0)}g</span>&nbsp;
           <span className="c-lip">L {Math.round(entry.lipides || 0)}g</span>

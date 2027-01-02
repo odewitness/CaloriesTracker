@@ -5,7 +5,7 @@ import FodmapPanel from './FodmapPanel'
 import GlycemicPanel from './GlycemicPanel'
 import InflammationPanel from './InflammationPanel'
 import RegimesPanel from './RegimesPanel'
-import { ALL_NUTRIENT_KEYS } from '../lib/nutrients'
+import { ALL_NUTRIENT_KEYS, roundQty } from '../lib/nutrients'
 import { entryToFood } from '../lib/journalEntry'
 import { rescaleIngredientsDetail } from '../lib/ingredientsDetail'
 import { scaleFood } from '../lib/nutrients'
@@ -41,7 +41,7 @@ export default function FoodDetailModal({ entry, onUpdate, onClose, onBack, onOp
   const adjustingRef = useRef(false)
   adjustingRef.current = adjusting
   useBackButton(() => { if (!adjustingRef.current) (onBack || onClose)() })
-  const [qty, setQty] = useState(String(entry.qty_g))
+  const [qty, setQty] = useState(String(roundQty(entry.qty_g)))
   const [saving, setSaving] = useState(false)
   const canEdit = typeof onUpdate === 'function'
 
@@ -86,7 +86,7 @@ export default function FoodDetailModal({ entry, onUpdate, onClose, onBack, onOp
   // ingrédients quand c'est une recette).
   const fodmapFood = useMemo(() => entryToFood(entry), [entry])
 
-  const dirty = parseFloat(qty) !== entry.qty_g
+  const dirty = parseFloat(qty) !== roundQty(entry.qty_g)
 
   const save = async () => {
     const newQty = parseFloat(qty)

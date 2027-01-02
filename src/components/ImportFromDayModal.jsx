@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { Check, X } from 'lucide-react'
 import { useToast } from '../lib/toast'
-import { MEALS_ORDER as MEALS } from '../lib/nutrients'
+import { MEALS_ORDER as MEALS, roundQty } from '../lib/nutrients'
 import { useJournal } from '../hooks/useJournal'
 import { useBackButton } from '../hooks/useBackButton'
 import { todayStr } from '../lib/dates'
@@ -154,7 +154,7 @@ export default function ImportFromDayModal({ title = 'Importer un repas', defaul
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 13, fontWeight: 600 }}>{e.food_name}</div>
-                    <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{e.qty_g}g</div>
+                    <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{roundQty(e.qty_g)}g</div>
                   </div>
                   <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-muted)' }}>{Math.round(e.energie_kcal || 0)} kcal</span>
                 </div>
