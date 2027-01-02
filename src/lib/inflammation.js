@@ -132,19 +132,7 @@ function recipeRows(row, ctx) {
   const data = row.food_ref_id != null ? ctx.recipes?.get(String(row.food_ref_id)) : null
   const qty = Number(row.qty_g) || 0
   if (!data || !(qty > 0)) return null
-  let ingredients = data.ingredients || []
-  const snapshot = (row.ingredients_detail || []).filter(i => Number(i.qty_g) > 0)
-  if (snapshot.length) {
-    const byName = new Map()
-    for (const s of snapshot) byName.set(s.food_name, [...(byName.get(s.food_name) || []), Number(s.qty_g)])
-    const snapSum = snapshot.reduce((s, i) => s + Number(i.qty_g), 0)
-    const rawSum = ingredients.reduce((s, i) => s + (Number(i.qty_g) || 0), 0)
-    ingredients = ingredients.map(i => {
-      const fixed = byName.get(i.food_name)?.shift()
-      return fixed == null ? i : { ...i, qty_g: (fixed / snapSum) * rawSum }
-    })
-  }
-  const rows = recipeGlRows({ ...data, ingredients }, qty)
+  const rows = recipeGlRows(data, qty, row.ingredients_detail)
   return rows.length ? rows : null
 }
 

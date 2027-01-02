@@ -395,19 +395,19 @@ const RecipesSection = forwardRef(function RecipesSection({ active }, ref) {
   }
 
   // ── "Ajouter au journal" depuis le détail d'une recette ───────────────────
-  const [addToJournalTarget, setAddToJournalTarget] = useState(null) // { nom, items } | null
+  const [addToJournalTarget, setAddToJournalTarget] = useState(null) // { nom, entry } | null
   const [journalDate, setJournalDate] = useState(todayStr())
   const [journalMeal, setJournalMeal] = useState('Déjeuner')
 
-  const handleAddToJournal = (items, recette) => {
+  const handleAddToJournal = (entry, recette) => {
     setJournalDate(todayStr())
-    setAddToJournalTarget({ nom: recette.nom, items })
+    setAddToJournalTarget({ nom: recette.nom, entry })
   }
 
   const confirmAddToJournal = async () => {
     if (!addToJournalTarget) return
-    const rows = addToJournalTarget.items.map(item => ({ ...item, date: journalDate, meal: journalMeal, user_id: user.id }))
-    const { error } = await supabase.from('journal').insert(rows)
+    const { error } = await supabase.from('journal')
+      .insert([{ ...addToJournalTarget.entry, date: journalDate, meal: journalMeal, user_id: user.id }])
     if (!error) toast(`✓ ${addToJournalTarget.nom} ajouté au journal !`)
     else toast('Erreur')
     setAddToJournalTarget(null)

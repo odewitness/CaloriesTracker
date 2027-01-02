@@ -109,11 +109,12 @@ function Line({ regime, verdict, open, onToggle, children }) {
 }
 
 // `food` : objet aliment (format FoodPicker / explorateur / entryToFood).
-export default function RegimesPanel({ food }) {
+// `ingredientsDetail` : journal.ingredients_detail d'une recette.
+export default function RegimesPanel({ food, ingredientsDetail = null }) {
   const source = food?._source || 'ciqual'
   const refId = (source === 'ciqual' ? food?.alim_code : food?.id) ?? null
   const name = food?.alim_nom || food?.nom || food?.food_name
-  const rows = useMemo(() => [{ food_source: source, food_ref_id: refId, food_name: name }], [source, refId, name])
+  const rows = useMemo(() => [{ food_source: source, food_ref_id: refId, food_name: name, ingredients_detail: ingredientsDetail }], [source, refId, name, ingredientsDetail])
   const { ctx, loading } = useRegimesContext(rows, !!name)
   const [openKey, setOpenKey] = useState(null)
   const row = rows[0]

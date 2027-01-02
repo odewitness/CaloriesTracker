@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react'
 import { Pencil, Trash2, Check, X } from 'lucide-react'
 import { scaleNutrients, parseDecimal } from '../lib/nutrients'
+import { rescaleIngredientsDetail } from '../lib/ingredientsDetail'
 import { useBackButton } from '../hooks/useBackButton'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -59,6 +60,8 @@ function EditForm({ entry, onSave, onCancel }) {
       proteines: parseDecimal(prot) || 0,
       glucides: parseDecimal(gluc) || 0,
       lipides: parseDecimal(lip) || 0,
+      ...(entry.ingredients_detail?.length && entry.qty_g > 0
+        ? { ingredients_detail: rescaleIngredientsDetail(entry.ingredients_detail, parseDecimal(qty) / entry.qty_g) } : {}),
     })
   }
 

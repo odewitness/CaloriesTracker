@@ -12,6 +12,7 @@
 // au-delà, « inconnue », jamais « faible ».
 // ─────────────────────────────────────────────────────────────────────────────
 import { getCuratedGi, GI_SOURCES } from './glycemicData'
+import { applyIngredientsDetail } from './ingredientsDetail'
 
 // ── Réglages (settings.glycemie) ────────────────────────────────────────────
 // objectif_cg : objectif de CG journalière facultatif (Palier 2), null = aucun.
@@ -262,10 +263,11 @@ const EMPTY_CTX = { customGi: new Map(), recipes: new Map() }
 // Lignes d'ingrédients d'une portion de `portionG` grammes de recette, au
 // format d'une ligne de journal (glucides mis à l'échelle). Même règle
 // d'échelle que les FODMAP : poids cuit, sinon cru, sinon somme des
-// ingrédients.
-export function recipeGlRows(data, portionG) {
+// ingrédients. `detail` : journal.ingredients_detail (grammages corrigés,
+// ingrédients remplacés).
+export function recipeGlRows(data, portionG, detail = null) {
   if (!data) return []
-  const ings = (data.ingredients || []).filter(i => Number(i.qty_g) > 0)
+  const ings = applyIngredientsDetail(data.ingredients, detail).filter(i => Number(i.qty_g) > 0)
   const sumRaw = ings.reduce((s, i) => s + Number(i.qty_g), 0)
   const poidsRef = Number(data.recette?.poids_cuit_g) || Number(data.recette?.poids_cru_g) || sumRaw
   if (!sumRaw || !poidsRef) return []
@@ -300,7 +302,7 @@ export function evaluateEntryGl(entry, ctx = EMPTY_CTX) {
   if (entry.food_source === 'recette') {
     const data = entry.food_ref_id != null ? ctx.recipes?.get(String(entry.food_ref_id)) : null
     if (data) {
-      const parts = sumGl(recipeGlRows(data, qty), ctx)
+      const parts = sumGl(recipeGlRows(data, qty, entry.ingredients_detail), ctx)
       if (parts.knownCarbs > 0 || parts.boundedCarbs > 0) {
         return {
           carbs, gi: null, gl: parts.knownCarbs > 0 ? parts.gl : null,

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { withReplacements } from '../lib/ingredientsDetail'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // useGlycemicContext — ce qu'il faut charger pour chiffrer la charge
@@ -68,7 +69,7 @@ export function loadGlRecipes(ids) {
 }
 
 export function useGlycemicContext(rows, enabled = true) {
-  const customIds = enabled ? idsOf(rows, 'custom') : []
+  const customIds = enabled ? idsOf(withReplacements(rows), 'custom') : []
   const recipeIds = enabled ? idsOf(rows, 'recette') : []
   const key = `${customIds.join(',')}|${recipeIds.join(',')}`
   const [state, setState] = useState({ key: null, recipes: new Map() })
@@ -110,16 +111,21 @@ export function useCustomGi(food, enabled = true) {
 }
 
 // Recette + ingrédients pour le panneau d'une fiche. data = null tant que ça
-// charge ou si la recette est introuvable.
-export function useGlRecipe(recipeId, enabled = true) {
+// charge ou si la recette est introuvable. `detail` : journal.ingredients_detail,
+// pour l'IG des aliments perso mis à la place d'un ingrédient.
+export function useGlRecipe(recipeId, enabled = true, detail = null) {
   const [state, setState] = useState({ id: null, data: null })
+  const customKey = idsOf((detail || []).filter(d => d.remplace), 'custom').join(',')
   useEffect(() => {
     if (!recipeId || !enabled) return
     let cancelled = false
-    loadGlRecipes([String(recipeId)])
-      .then(m => { if (!cancelled) setState({ id: recipeId, data: m.get(String(recipeId)) || null }) })
+    Promise.all([
+      loadGlRecipes([String(recipeId)]),
+      customKey ? ensureCustomGi(customKey.split(',')).catch(() => {}) : null,
+    ])
+      .then(([m]) => { if (!cancelled) setState({ id: recipeId, data: m.get(String(recipeId)) || null }) })
       .catch(() => { if (!cancelled) setState({ id: recipeId, data: null }) })
     return () => { cancelled = true }
-  }, [recipeId, enabled])
+  }, [recipeId, enabled, customKey])
   return { data: state.id === recipeId ? state.data : null, ctx: { customGi: customGiCache, recipes: new Map() } }
 }

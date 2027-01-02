@@ -73,14 +73,29 @@ export function recipeReferenceWeight(recette, ingredients = []) {
  * @param {number} referenceG   cf. recipeReferenceWeight
  * @param {number} eatenG       quantité mangée, en poids de référence
  * @param {Object<string,number>} overrides  { [ingredientId]: grammes }
+ * @param {Object<string,Object>} replacements  { [ingredientId]: aliment mis à sa
+ *        place, avec ses valeurs pour son qty_g } ; un grammage corrigé s'y applique aussi
  */
-export function scaleRecipeIngredients(ingredients, referenceG, eatenG, overrides = {}) {
+export function scaleRecipeIngredients(ingredients, referenceG, eatenG, overrides = {}, replacements = {}) {
   const rawTotal = ingredients.reduce((s, i) => s + (parseFloat(i.qty_g) || 0), 0)
   const reference = referenceG > 0 ? referenceG : rawTotal
   const factor = reference > 0 ? eatenG / reference : 1
   const items = ingredients.map(i => {
     const baseQty = (parseFloat(i.qty_g) || 0) * factor
     const override = overrides[i.id]
+    const other = replacements[i.id]
+    if (other) {
+      const otherQty = Number(other.qty_g) || 0
+      const g = override != null && otherQty > 0 ? override / otherQty : 1
+      const item = {
+        id: i.id, food_name: other.food_name, food_source: other.food_source, food_ref_id: other.food_ref_id,
+        qty_g: otherQty * g, qty_g_base: baseQty, remplace: i.food_name,
+      }
+      for (const key of ['energie_kcal', 'proteines', 'glucides', 'lipides', 'fibres', ...ALL_NUTRIENT_KEYS]) {
+        item[key] = other[key] != null ? other[key] * g : null
+      }
+      return item
+    }
     const f = override != null && baseQty > 0 ? factor * (override / baseQty) : factor
     const scaled = { id: i.id, food_name: i.food_name, qty_g: (parseFloat(i.qty_g) || 0) * f, qty_g_base: baseQty }
     for (const key of ['energie_kcal', 'proteines', 'glucides', 'lipides', 'fibres', ...ALL_NUTRIENT_KEYS]) {

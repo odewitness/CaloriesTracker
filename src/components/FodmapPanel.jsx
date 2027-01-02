@@ -203,7 +203,7 @@ function contributorsText(contributors) {
 }
 
 function RecipeFodmap({ food, qty, ingredientsDetail }) {
-  const { data } = useRecipeFodmap(food.id, true)
+  const { data } = useRecipeFodmap(food.id, true, ingredientsDetail)
   const qtyG = parseFloat(qty) || 0
 
   const ev = useMemo(

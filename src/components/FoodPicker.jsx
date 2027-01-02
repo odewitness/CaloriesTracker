@@ -11,6 +11,9 @@ import { patchCachedPortions } from '../hooks/useCiqualCatalog'
 import { lazyWithReload } from '../lib/lazyWithReload'
 import { useBackButton } from '../hooks/useBackButton'
 import { sumIngredients, calcPer100g, recipeReferenceWeight } from '../lib/recipeNutrition'
+import { rescaleIngredientsDetail } from '../lib/ingredientsDetail'
+import { searchRecipesByName, recipeNameStartsWith } from '../lib/recipeSearch'
+import { fetchAllRows } from '../lib/fetchAllRows'
 import { mapOFFProduct } from '../lib/openFoodFacts'
 import { COMPLEMENT_CATEGORY } from '../lib/foodCategories'
 import { getComplementNutrients } from '../lib/complementNutrients'
@@ -62,10 +65,14 @@ const BarcodeScanner = lazyWithReload(() => import('./BarcodeScanner'))
 //                          transformer (food, qty) en objet persistable via
 //                          scaleFood() de lib/nutrients.js, avec ses propres
 //                          champs additionnels (meal, recette_id...)
+//   defaultQty     — optionnel, grammage proposé à la place de la portion
+//                    habituelle (remplacement d'un ingrédient de recette)
 //   onClose        — ferme le picker
 // ─────────────────────────────────────────────────────────────────────────────
 
 const FAVORITES_STEP = 20
+const RECIPES_MAX = 50
+const RECIPE_COLS = 'id, nom, portions, poids_cuit_g, poids_cru_g, energie_kcal, proteines, glucides, lipides, fibres, sel, sucres, acides_gras_satures'
 
 // Réessaie jusqu'à 3 fois (avec un court délai) en cas de réponse HTTP non-2xx
 // avant d'abandonner — cf. commentaire dans doSearch sur la fiabilité de
@@ -89,10 +96,15 @@ export default function FoodPicker({
   meal,
   top10Gaps,
   onlyComplements = false,
+  defaultQty,
   onConfirm,
   onClose,
 }) {
-  useBackButton(onClose)
+  // L'ajustement des ingrédients, ouvert par-dessus, gère lui-même le retour.
+  const [adjustingRecipeQty, setAdjustingRecipeQty] = useState(false)
+  const adjustingRef = useRef(false)
+  adjustingRef.current = adjustingRecipeQty
+  useBackButton(() => { if (!adjustingRef.current) onClose() })
   const toast = useToast()
   const { user } = useAuth()
   const { favorites, isFavorite, toggleFavorite } = useFavorites()
@@ -123,14 +135,13 @@ export default function FoodPicker({
   const [barcode, setBarcode] = useState('')
   const [barcodeLoading, setBarcodeLoading] = useState(false)
   const [scannerOpen, setScannerOpen] = useState(false)
-  const [adjustingRecipeQty, setAdjustingRecipeQty] = useState(false)
   // Ingrédients de la recette sélectionnée (bruts, non ajustés) — sert à
   // construire l'instantané `ingredients_detail` du journal à la validation,
   // même si "Modifier les quantités des ingrédients" n'a pas été utilisé.
   const [recipeIngredientsRaw, setRecipeIngredientsRaw] = useState(null)
   const [recipeIngredientsPoidsRef, setRecipeIngredientsPoidsRef] = useState(0)
   // Instantané posé par RecipeQuantityAdjustModal si l'utilisateur a corrigé
-  // certains grammages — { totalQtyG, ingredients: [{food_name, qty_g, qty_g_base}] }.
+  // certains ingrédients — { totalQtyG, ingredients: journal.ingredients_detail }.
   const [recipeAdjustSnapshot, setRecipeAdjustSnapshot] = useState(null)
   const [searchSource, setSearchSource] = useState('ciqual') // 'ciqual' | 'off'
   const [offBrandFilter, setOffBrandFilter] = useState('')
@@ -146,6 +157,16 @@ export default function FoodPicker({
   const [editingPortions, setEditingPortions] = useState(false)
   const [portionsDraft, setPortionsDraft] = useState([{ label: '', g: '' }])
   const [savingPortions, setSavingPortions] = useState(false)
+  const [hiddenRecipes, setHiddenRecipes] = useState(0)
+  // Toutes les recettes, lues une fois par ouverture : chercher ici plutôt qu'en
+  // base permet d'ignorer les accents et l'ordre des mots.
+  const recipeListRef = useRef(null)
+  const loadRecipeList = () => {
+    recipeListRef.current ??= fetchAllRows(() => supabase.from('recettes').select(RECIPE_COLS)
+      .eq('user_id', user.id).order('id', { ascending: true }))
+      .catch(e => { console.error('recherche de recettes :', e); recipeListRef.current = null; return [] })
+    return recipeListRef.current
+  }
   const searchRef = useRef(null)
   const timerRef = useRef(null)
   // Numéro de la recherche en cours : incrémenté à chaque appel de doSearch.
@@ -298,22 +319,16 @@ export default function FoodPicker({
     // Ciqual + aliments custom (+ recettes si autorisées). Les trois requêtes
     // sont indépendantes : on les lance en parallèle (avant, elles étaient
     // enchaînées en 3 allers-retours réseau successifs à chaque frappe).
-    const [ciqualRes, customRes, recettesRes] = await Promise.all([
+    const [ciqualRes, customRes, allRecipes] = await Promise.all([
       supabase.rpc('search_ciqual', { query: q, lim: 25 }),
       supabase
         .from('aliments_custom')
         .select('*')
         .eq('user_id', user.id)
         .ilike('nom', `%${q}%`)
-        .limit(5),
-      includeRecipes
-        ? supabase
-            .from('recettes')
-            .select('*')
-            .eq('user_id', user.id)
-            .ilike('nom', `%${q}%`)
-            .limit(5)
-        : Promise.resolve({ data: [] }),
+        .order('nom')
+        .limit(25),
+      includeRecipes ? loadRecipeList() : [],
     ])
 
     if (seq !== searchSeq.current) return   // une recherche plus récente a démarré
@@ -328,7 +343,9 @@ export default function FoodPicker({
       _fresh: true, // déjà lu en direct depuis aliments_custom — pas besoin de re-fetch dans selectFood
     }))
 
-    const recettesMapped = (recettesRes.data || []).map(r => ({
+    const foundRecipes = searchRecipesByName(allRecipes, q)
+    setHiddenRecipes(Math.max(0, foundRecipes.length - RECIPES_MAX))
+    const recettesMapped = foundRecipes.slice(0, RECIPES_MAX).map(r => ({
       ...r,
       id:        r.id,
       alim_nom:  r.nom,
@@ -342,8 +359,11 @@ export default function FoodPicker({
       _source: 'recette',
     }))
 
+    // Début du nom d'une recette tapé (au moins deux mots) : c'est elle qu'on
+    // cherche, elle passe avant les aliments.
+    const wanted = q.trim().includes(' ') ? recettesMapped.filter(r => recipeNameStartsWith(r, q)).length : 0
     const ciqualResults = ciqualRes.data || []
-    setResults([...ciqualResults, ...customMapped, ...recettesMapped])
+    setResults([...recettesMapped.slice(0, wanted), ...ciqualResults, ...customMapped, ...recettesMapped.slice(wanted)])
     setSearching(false)
   }, [user, searchSource, includeRecipes, onlyComplements])
 
@@ -424,7 +444,6 @@ export default function FoodPicker({
     setBarcodeLoading(false)
   }
 
-  // remplace la fonction selectFood existante par celle-ci (devient async)
 const selectFood = async (food) => {
   let enriched = food
 
@@ -433,6 +452,13 @@ const selectFood = async (food) => {
   // (vitamines/minéraux inclus) depuis ses ingrédients avant de l'utiliser,
   // pour rester cohérent avec ce qu'affiche RecipeDetailModal.
   if (food._source === 'recette' && food.id) {
+    // Recette venant des Récents ou des Favoris : ses valeurs sont celles du
+    // jour où elle a été notée, ingrédients corrigés ou remplacés compris. On
+    // repart de la recette enregistrée.
+    if (food.poids_cru_g === undefined && food.poids_cuit_g === undefined) {
+      const { data: fresh } = await supabase.from('recettes').select(RECIPE_COLS).eq('id', food.id).eq('user_id', user.id).maybeSingle()
+      if (fresh) { food = { ...food, ...fresh, portions: food.portions }; enriched = food }
+    }
     const { data: ingredients } = await supabase
       .from('recette_ingredients')
       .select('*')
@@ -493,7 +519,7 @@ const selectFood = async (food) => {
     setQty(String(defaultPortion))
     setDoseCountText(String(Math.round((defaultPortion / doseUnit) * 100) / 100))
   } else {
-    const defaultPortion = enriched.portions?.[0]?.g || 100
+    const defaultPortion = defaultQty || enriched.portions?.[0]?.g || 100
     setQty(String(defaultPortion))
     setDoseCountText('1')
   }
@@ -590,13 +616,7 @@ const selectHistoryQty = (g) => {
     if (!finalQty || finalQty <= 0) return null
     if (recipeAdjustSnapshot && recipeAdjustSnapshot.totalQtyG > 0) {
       const factor = finalQty / recipeAdjustSnapshot.totalQtyG
-      return recipeAdjustSnapshot.ingredients.map(i => {
-        const qty_g = Math.round(i.qty_g * factor * 10) / 10
-        const qty_g_base = Math.round(i.qty_g_base * factor * 10) / 10
-        return Math.abs(qty_g - qty_g_base) >= 0.5
-          ? { food_name: i.food_name, qty_g, qty_g_avant: qty_g_base }
-          : { food_name: i.food_name, qty_g }
-      })
+      return rescaleIngredientsDetail(recipeAdjustSnapshot.ingredients, factor)
     }
     if (recipeIngredientsRaw && recipeIngredientsPoidsRef > 0) {
       const factor = finalQty / recipeIngredientsPoidsRef
@@ -812,6 +832,12 @@ const selectHistoryQty = (g) => {
                   top10Gaps={top10Gaps}
                 />
               ))}
+
+              {!searching && query.length >= 2 && searchSource === 'ciqual' && results.length > 0 && hiddenRecipes > 0 && (
+                <div style={{ fontSize: 12, color: 'var(--text-muted)', textAlign: 'center', padding: '10px 0' }}>
+                  {hiddenRecipes} autre{hiddenRecipes > 1 ? 's' : ''} recette{hiddenRecipes > 1 ? 's' : ''} : ajoute un mot pour préciser.
+                </div>
+              )}
 
               {!searching && query.length < 2 && (
                 <>
@@ -1076,7 +1102,7 @@ const selectHistoryQty = (g) => {
                     }}
                   >
                     <Pencil size={14} />
-                    Modifier les quantités des ingrédients
+                    Modifier ou remplacer des ingrédients
                   </button>
                 )}
 
@@ -1222,9 +1248,9 @@ const selectHistoryQty = (g) => {
 
                 {/* Charge glycémique à la quantité saisie et à la portion
                     habituelle (si activé dans le Profil) */}
-                <GlycemicPanel food={selected} qty={qty} />
+                <GlycemicPanel food={selected} qty={qty} ingredientsDetail={recipeAdjustSnapshot?.ingredients ?? null} />
 
-                <InflammationPanel food={selected} qty={qty} ingredientsDetail={selected._ingredientsDetail} />
+                <InflammationPanel food={selected} qty={qty} ingredientsDetail={recipeAdjustSnapshot?.ingredients ?? null} />
 
                 {/* FODMAP à la quantité saisie (si activé dans le Profil) —
                     pour une recette, avec les grammages d'ingrédients
@@ -1235,7 +1261,7 @@ const selectHistoryQty = (g) => {
                   ingredientsDetail={selected._source === 'recette' ? recipeAdjustSnapshot?.ingredients ?? null : null}
                 />
 
-                <RegimesPanel food={selected} />
+                <RegimesPanel food={selected} ingredientsDetail={recipeAdjustSnapshot?.ingredients ?? null} />
               </>
             )}
 
@@ -1284,6 +1310,7 @@ const selectHistoryQty = (g) => {
           recetteNom={selected.alim_nom}
           recette={selected}
           currentQtyG={parseFloat(qty) || 0}
+          initialDetail={recipeAdjustSnapshot ? buildRecipeIngredientsDetail(parseFloat(qty) || 0) : null}
           onApply={(newQtyG, newPer100, ingredientsSnapshot) => {
             setQty(String(newQtyG))
             if (newPer100) setSelected(prev => ({ ...prev, ...newPer100 }))

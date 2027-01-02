@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/AuthContext'
 import { resolveRegimes, recipeRegimes, REGIME_KEYS } from '../lib/regimes'
 import { loadGlRecipes } from './useGlycemic'
+import { applyIngredientsDetail, withReplacements } from '../lib/ingredientsDetail'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // useRegimesContext — ce qu'il faut charger pour savoir si des lignes d'aliments
@@ -94,7 +95,7 @@ export function useRegimesContext(rows, enabled = true) {
   const userId = user?.id || null
   const currentVersion = useSyncExternalStore(subscribe, getVersion)
   const key = useMemo(
-    () => (enabled ? `${userId}|${[...new Set((rows || []).map(keyOf))].sort().join(',')}` : null),
+    () => (enabled ? `${userId}|${[...new Set(withReplacements(rows).map(keyOf))].sort().join(',')}` : null),
     [enabled, userId, rows],
   )
   const [state, setState] = useState({ key: null, recipes: new Map() })
@@ -108,7 +109,7 @@ export function useRegimesContext(rows, enabled = true) {
         recipeIds.length ? loadGlRecipes(recipeIds).catch(() => new Map()) : new Map(),
         ensureCorrections(userId),
       ])
-      await ensureFoods([...(rows || []), ...[...recipes.values()].flatMap(r => r.ingredients)])
+      await ensureFoods([...withReplacements(rows), ...[...recipes.values()].flatMap(r => r.ingredients)])
       return recipes
     }
     load().catch(e => { console.error('useRegimesContext', e); return new Map() })
@@ -121,7 +122,7 @@ export function useRegimesContext(rows, enabled = true) {
   const ctx = useMemo(() => ({
     verdictsOf: (row) => {
       if (row.food_source !== 'recette') return foodVerdicts(row)
-      const found = recipeRegimes(state.recipes.get(String(row.food_ref_id))?.ingredients, foodVerdicts)
+      const found = recipeRegimes(applyIngredientsDetail(state.recipes.get(String(row.food_ref_id))?.ingredients, row.ingredients_detail), foodVerdicts)
       return found && Object.fromEntries(REGIME_KEYS.map(k => [k, found[k].verdict]))
     },
     correctionOf: (row) => corrections.map.get(keyOf(row)) || null,

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { supabase } from '../lib/supabase'
+import { applyIngredientsDetail, withReplacements } from '../lib/ingredientsDetail'
 import { buildFodmapProfile, evaluateMeal, recipePortionFodmap, shoppingFodmapHint } from '../lib/fodmap'
 import { reintroState, subscribeReintro, withGeneralThresholds } from '../lib/fodmapReintro'
 import { entryToFood } from '../lib/journalEntry'
@@ -72,6 +73,10 @@ const customIdsOf = (rows) => [...new Set(rows
   .filter(r => r.food_source === 'custom' && isUuid(String(r.food_ref_id)))
   .map(r => String(r.food_ref_id)))].sort()
 
+const ciqualCodesOf = (rows) => [...new Set(rows
+  .filter(r => r.food_source === 'ciqual' && r.food_ref_id != null)
+  .map(r => String(r.food_ref_id)))].sort()
+
 // Recettes + ingrédients (colonnes utiles au calcul FODMAP). Pas de cache de
 // session : une recette peut être modifiée entre deux ouvertures. Seules les
 // requêtes identiques en cours sont partagées.
@@ -119,32 +124,16 @@ function profileForRow(row) {
 
 // Ingrédients d'une portion de `portionG` grammes de recette, au format
 // d'evaluateMeal. `snapshot` (journal.ingredients_detail, optionnel) : les
-// grammages corrigés au moment de l'ajout — on en reprend les proportions
-// (appariées par nom), l'échelle restant donnée par le poids de la recette.
+// grammages corrigés et les ingrédients remplacés — on en reprend les
+// proportions, l'échelle restant donnée par le poids de la recette.
 export function recipeFodmapItems(data, portionG, snapshot = null) {
   if (!data) return []
-  const ings = data.ingredients.filter(i => i.qty_g > 0)
+  const ings = applyIngredientsDetail(data.ingredients, snapshot).filter(i => i.qty_g > 0)
   const sumRaw = ings.reduce((s, i) => s + Number(i.qty_g), 0)
   const poidsRef = Number(data.recette.poids_cuit_g) || Number(data.recette.poids_cru_g) || sumRaw
   if (!sumRaw || !poidsRef) return []
   const factor = (Number(portionG) || 0) / poidsRef
-
-  let snapQty = null
-  const snapSum = (snapshot || []).reduce((s, i) => s + (Number(i.qty_g) || 0), 0)
-  if (snapSum > 0) {
-    snapQty = new Map()
-    for (const s of snapshot) {
-      const list = snapQty.get(s.food_name) || []
-      list.push(Number(s.qty_g) || 0)
-      snapQty.set(s.food_name, list)
-    }
-  }
-
-  return ings.map(i => {
-    const fromSnap = snapQty?.get(i.food_name)?.shift()
-    const raw = fromSnap != null ? (fromSnap / snapSum) * sumRaw : Number(i.qty_g)
-    return { id: i.id, name: i.food_name, qtyG: raw * factor, profile: profileForRow(i) }
-  })
+  return ings.map(i => ({ id: i.id, name: i.food_name, qtyG: Number(i.qty_g) * factor, profile: profileForRow(i) }))
 }
 
 export function useFodmapProfile(food, enabled = true) {
@@ -189,18 +178,26 @@ export function useFodmapProfile(food, enabled = true) {
 
 // Recette + ingrédients prêts pour recipeFodmapItems. data = null tant que
 // ça charge, ou si la recette est introuvable.
-export function useRecipeFodmap(recipeId, enabled = true) {
+export function useRecipeFodmap(recipeId, enabled = true, detail = null) {
+  // Aliments mis à la place d'un ingrédient : pas dans la recette, à charger à part.
+  const replaced = (detail || []).filter(d => d.remplace)
+  const codesKey = ciqualCodesOf(replaced).join(',')
+  const customKey = customIdsOf(replaced).join(',')
   const [state, setState] = useState({ data: null, loading: !!recipeId && enabled })
 
   useEffect(() => {
     if (!recipeId || !enabled) { setState({ data: null, loading: false }); return }
     let cancelled = false
     setState({ data: null, loading: true })
-    loadRecipes([String(recipeId)])
-      .then(out => { if (!cancelled) setState({ data: out[recipeId] || null, loading: false }) })
+    Promise.all([
+      loadRecipes([String(recipeId)]),
+      codesKey ? ensureCiqualRows(codesKey.split(',')).catch(() => {}) : null,
+      customKey ? ensureCustomOverrides(customKey.split(',')).catch(() => {}) : null,
+    ])
+      .then(([out]) => { if (!cancelled) setState({ data: out[recipeId] || null, loading: false }) })
       .catch(() => { if (!cancelled) setState({ data: null, loading: false }) })
     return () => { cancelled = true }
-  }, [recipeId, enabled])
+  }, [recipeId, enabled, codesKey, customKey])
 
   return state
 }
@@ -283,13 +280,11 @@ export function useRowsFodmap(rows) {
 // journal : lignes Ciqual, réglages des aliments perso, recettes et leurs
 // ingrédients. Renvoie { loading, recipes }.
 function useFodmapSources(mealEntries, enabled) {
-  const codes = useMemo(() => [...new Set(
-    mealEntries.filter(e => e.food_source === 'ciqual' && e.food_ref_id != null).map(e => String(e.food_ref_id)),
-  )].sort(), [mealEntries])
+  const codes = useMemo(() => ciqualCodesOf(withReplacements(mealEntries)), [mealEntries])
   const recipeIds = useMemo(() => [...new Set(
     mealEntries.filter(e => e.food_source === 'recette' && e.food_ref_id).map(e => String(e.food_ref_id)),
   )].sort(), [mealEntries])
-  const customIds = useMemo(() => customIdsOf(mealEntries), [mealEntries])
+  const customIds = useMemo(() => customIdsOf(withReplacements(mealEntries)), [mealEntries])
   const loadKey = `${codes.join(',')}|${recipeIds.join(',')}|${customIds.join(',')}`
   const [loaded, setLoaded] = useState({ key: null, recipes: {} })
 

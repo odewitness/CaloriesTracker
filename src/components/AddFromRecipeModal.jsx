@@ -3,6 +3,7 @@ import { X, Search, Check, ArrowLeft, Minus, Plus } from 'lucide-react'
 import { useRecipes, useRecetteDetail } from '../hooks/useRecipes'
 import { useBackButton } from '../hooks/useBackButton'
 import { ALL_NUTRIENT_KEYS } from '../lib/nutrients'
+import { searchRecipesByName } from '../lib/recipeSearch'
 import Loader from './Loader'
 import EmptyState from './EmptyState'
 
@@ -26,11 +27,7 @@ export default function AddFromRecipeModal({ onAdd, onClose, defaultPortions }) 
   const [query, setQuery] = useState('')
   const [selectedRecette, setSelectedRecette] = useState(null)
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    if (!q) return recettes
-    return recettes.filter(r => (r.nom || '').toLowerCase().includes(q))
-  }, [recettes, query])
+  const filtered = useMemo(() => searchRecipesByName(recettes, query), [recettes, query])
 
   if (selectedRecette) {
     return (

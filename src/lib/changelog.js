@@ -7,6 +7,16 @@
 // push".
 export const CHANGELOG = [
   {
+    date: '2027-01-02',
+    title: 'Il te manque un ingrédient ? Remplace-le juste pour cette fois',
+    description: "Quand tu ajoutes une recette à ta journée, ouvre « Modifier ou remplacer des ingrédients » et touche les flèches à côté d'un ingrédient pour en choisir un autre. Tu peux aussi le faire après coup : touche la recette dans ta journée, puis « Modifier les ingrédients ». Ta recette enregistrée ne change pas.",
+  },
+  {
+    date: '2027-01-02',
+    title: 'Tes recettes entières dans le journal, et toutes trouvables',
+    description: "Depuis l'onglet Recettes, « Ajouter au journal » ajoute maintenant la recette en une seule ligne, et plus ses ingrédients un par un. Et quand tu cherches une recette en l'ajoutant à ta journée, tu ne vois plus seulement 5 résultats : elles ressortent toutes, même si tu oublies un accent ou changes l'ordre des mots.",
+  },
+  {
     date: '2027-01-01',
     title: 'Toutes tes recettes dans la liste, même après la millième',
     description: "Au-delà de 1 000 recettes, les plus anciennes ne s'affichaient plus dans ta liste et le planificateur ne les proposait plus. Elles sont de retour.",

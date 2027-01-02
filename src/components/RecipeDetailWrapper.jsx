@@ -21,7 +21,7 @@ import Loader from './Loader'
 //   onDelete()      — optionnel ; si absent, le bouton "Supprimer" est masqué
 //   onShare()       — optionnel ; si absent, l'item "Partager" est masqué
 //   onPlan(source)  — optionnel ; si absent, le bouton "Planifier" est masqué
-//   onAddToJournal(items, recette) — optionnel ; si absent, le bouton
+//   onAddToJournal(entry, recette) — optionnel ; si absent, le bouton
 //                   "Ajouter au journal" est masqué
 // ─────────────────────────────────────────────────────────────────────────────
 export default function RecipeDetailWrapper({ recetteId, initialRecette, onEdit, onDelete, onShare, onClose, onPlan, onAddToJournal, initialPortions }) {

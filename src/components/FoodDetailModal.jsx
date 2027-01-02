@@ -1,5 +1,5 @@
-import React, { useState, useMemo } from 'react'
-import { X, ChevronLeft, BookOpen } from 'lucide-react'
+import React, { useState, useMemo, useRef } from 'react'
+import { X, ChevronLeft, BookOpen, Pencil } from 'lucide-react'
 import NutrientPanel from './NutrientPanel'
 import FodmapPanel from './FodmapPanel'
 import GlycemicPanel from './GlycemicPanel'
@@ -7,18 +7,10 @@ import InflammationPanel from './InflammationPanel'
 import RegimesPanel from './RegimesPanel'
 import { ALL_NUTRIENT_KEYS } from '../lib/nutrients'
 import { entryToFood } from '../lib/journalEntry'
+import { rescaleIngredientsDetail } from '../lib/ingredientsDetail'
+import { scaleFood } from '../lib/nutrients'
+import RecipeQuantityAdjustModal from './RecipeQuantityAdjustModal'
 import { useBackButton } from '../hooks/useBackButton'
-
-// Re-scale une liste d'ingrédients (voir journal.ingredients_detail) au
-// grammage total en cours d'édition, en conservant l'ancien grammage barré
-// (`qty_g_avant`) au prorata si présent.
-function rescaleIngredients(list, factor) {
-  return (list || []).map(i => ({
-    food_name: i.food_name,
-    qty_g: Math.round(i.qty_g * factor * 10) / 10,
-    ...(i.qty_g_avant != null ? { qty_g_avant: Math.round(i.qty_g_avant * factor * 10) / 10 } : {}),
-  }))
-}
 
 function MacroGrid({ live }) {
   const items = [
@@ -44,7 +36,11 @@ export default function FoodDetailModal({ entry, onUpdate, onClose, onBack, onOp
   // Si on vient d'un drill-down (ex: liste des aliments riches en tel nutriment),
   // le bouton matériel "retour" doit remonter d'un niveau (onBack) plutôt que
   // fermer toute la pile de modaux (onClose).
-  useBackButton(onBack || onClose)
+  // L'ajustement des ingrédients, ouvert par-dessus, gère lui-même le retour.
+  const [adjusting, setAdjusting] = useState(false)
+  const adjustingRef = useRef(false)
+  adjustingRef.current = adjusting
+  useBackButton(() => { if (!adjustingRef.current) (onBack || onClose)() })
   const [qty, setQty] = useState(String(entry.qty_g))
   const [saving, setSaving] = useState(false)
   const canEdit = typeof onUpdate === 'function'
@@ -82,7 +78,7 @@ export default function FoodDetailModal({ entry, onUpdate, onClose, onBack, onOp
   // un `ingredients_detail` (ajoutée après l'introduction de cette fonctionnalité).
   const isRecipeEntry = entry.food_source === 'recette' && !!entry.food_ref_id
   const liveIngredients = useMemo(() => (
-    entry.ingredients_detail?.length ? rescaleIngredients(entry.ingredients_detail, f) : null
+    entry.ingredients_detail?.length ? rescaleIngredientsDetail(entry.ingredients_detail, f) : null
   ), [entry, f])
 
   // Aliment /100 g reconstruit depuis l'entrée, pour le bloc FODMAP (qui relit
@@ -109,9 +105,19 @@ export default function FoodDetailModal({ entry, onUpdate, onClose, onBack, onOp
       patch[key] = raw != null ? parseFloat(raw.toFixed(4)) : null
     }
     if (entry.ingredients_detail?.length) {
-      patch.ingredients_detail = rescaleIngredients(entry.ingredients_detail, f)
+      patch.ingredients_detail = rescaleIngredientsDetail(entry.ingredients_detail, f)
     }
     const { error } = await onUpdate(entry.id, patch)
+    setSaving(false)
+    if (!error) (onBack || onClose)()
+  }
+
+  // Ingrédients corrigés ou remplacés après coup : la ligne du journal est
+  // recalculée, la recette enregistrée ne change pas.
+  const saveIngredients = async (newQtyG, per100, ingredientsDetail) => {
+    const { food_name, food_source, food_ref_id, ...values } = scaleFood(per100, newQtyG)
+    setSaving(true)
+    const { error } = await onUpdate(entry.id, { ...values, ingredients_detail: ingredientsDetail })
     setSaving(false)
     if (!error) (onBack || onClose)()
   }
@@ -157,13 +163,13 @@ export default function FoodDetailModal({ entry, onUpdate, onClose, onBack, onOp
 
           <NutrientPanel totals={live} isSupplement={entry.meal === 'Compléments'} hasEntries={true} defaultOpen={true} />
 
-          <GlycemicPanel food={fodmapFood} qty={qty} />
+          <GlycemicPanel food={fodmapFood} qty={qty} ingredientsDetail={entry.ingredients_detail} />
 
           <InflammationPanel food={fodmapFood} qty={qty} ingredientsDetail={entry.ingredients_detail} />
 
           <FodmapPanel food={fodmapFood} qty={qty} ingredientsDetail={entry.ingredients_detail} />
 
-          {entry.meal !== 'Compléments' && <RegimesPanel food={fodmapFood} />}
+          {entry.meal !== 'Compléments' && <RegimesPanel food={fodmapFood} ingredientsDetail={entry.ingredients_detail} />}
 
           {isRecipeEntry && (
             <div style={{ marginTop: 16 }}>
@@ -171,7 +177,7 @@ export default function FoodDetailModal({ entry, onUpdate, onClose, onBack, onOp
                 <>
                   <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>Ingrédients</div>
                   {liveIngredients.map((ing, idx) => {
-                    const changed = ing.qty_g_avant != null && Math.round(ing.qty_g_avant) !== Math.round(ing.qty_g)
+                    const changed = !ing.remplace && ing.qty_g_avant != null && Math.round(ing.qty_g_avant) !== Math.round(ing.qty_g)
                     return (
                       <div
                         key={idx}
@@ -180,6 +186,11 @@ export default function FoodDetailModal({ entry, onUpdate, onClose, onBack, onOp
                       >
                         <span style={{ fontSize: 13, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginRight: 8 }}>
                           {ing.food_name}
+                          {ing.remplace && (
+                            <span style={{ display: 'block', fontSize: 11, color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              à la place de {ing.remplace}
+                            </span>
+                          )}
                         </span>
                         <span style={{ fontSize: 13, fontWeight: 600, flexShrink: 0 }}>
                           {changed && (
@@ -193,6 +204,23 @@ export default function FoodDetailModal({ entry, onUpdate, onClose, onBack, onOp
                     )
                   })}
                 </>
+              )}
+
+              {canEdit && (
+                <button
+                  onClick={() => setAdjusting(true)}
+                  disabled={saving || !(f > 0)}
+                  style={{
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7,
+                    width: '100%', padding: '9px 12px', marginTop: liveIngredients ? 4 : 0, marginBottom: 8,
+                    background: 'var(--green-light)', border: '1px solid var(--border)',
+                    borderRadius: 'var(--radius-sm)',
+                    color: 'var(--green-dark)', fontSize: 12.5, fontWeight: 600,
+                    fontFamily: 'var(--font)',
+                  }}
+                >
+                  <Pencil size={14} /> Modifier les ingrédients
+                </button>
               )}
 
               {typeof onOpenRecipe === 'function' && (
@@ -214,6 +242,17 @@ export default function FoodDetailModal({ entry, onUpdate, onClose, onBack, onOp
           )}
         </div>
       </div>
+
+      {adjusting && (
+        <RecipeQuantityAdjustModal
+          recetteId={entry.food_ref_id}
+          recetteNom={entry.food_name}
+          currentQtyG={parseFloat(qty) || 0}
+          initialDetail={liveIngredients}
+          onApply={saveIngredients}
+          onClose={() => setAdjusting(false)}
+        />
+      )}
     </div>
   )
 }

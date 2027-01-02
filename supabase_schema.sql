@@ -226,10 +226,12 @@ create table if not exists journal (
   folates_intrinseques numeric,
   acide_folique numeric,
   -- Instantané des ingrédients au moment de l'ajout, uniquement pour une
-  -- entrée venant d'une recette ajoutée via la recherche (food_source =
-  -- 'recette') : [{ food_name, qty_g, qty_g_avant? }]. `qty_g_avant` n'est
-  -- présent que si l'ingrédient a été corrigé via "Modifier les quantités
-  -- des ingrédients" (RecipeQuantityAdjustModal) — sert à afficher l'ancien
+  -- entrée venant d'une recette entière (food_source = 'recette') :
+  -- [{ food_name, qty_g, qty_g_avant?, remplace? }]. Avec `remplace` (nom de
+  -- l'ingrédient d'origine), la ligne porte aussi food_source, food_ref_id et
+  -- les nutriments du remplaçant (src/lib/ingredientsDetail.js). Sinon, `qty_g_avant` n'est
+  -- présent que si l'ingrédient a été corrigé via "Modifier ou
+  -- remplacer des ingrédients" (RecipeQuantityAdjustModal) — sert à afficher l'ancien
   -- grammage barré dans FoodDetailModal. Absent/null pour toute entrée
   -- ajoutée avant cette fonctionnalité ou ne venant pas d'une recette.
   ingredients_detail jsonb

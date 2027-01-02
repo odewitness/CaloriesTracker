@@ -19,6 +19,7 @@ import InflammationLine from './InflammationLine'
 import { RecipeRowsInflammation } from './InflammationPanel'
 import { sumGl, scaleGlRows, glSumText, glSumLevel, GL_LEVEL_LABEL } from '../lib/glycemic'
 import { sumIngredients, calcPer100g } from '../hooks/useRecipes'
+import { buildRecipeEntry } from '../lib/ingredientsDetail'
 import { parseInstructionSteps, annotateInstructionSteps } from '../lib/recipeInstructions'
 import { getSeasonIcon } from '../lib/seasons'
 
@@ -108,9 +109,10 @@ const SCALE_SEGMENTS = [
 //   onUpdateIngredient(id, patch) — optionnel, persiste l'ajustement du
 //                                   grammage d'un ingrédient (cf. useRecetteDetail)
 //   onPlan(source)        — optionnel ; si absent, "Planifier" est masqué
-//   onAddToJournal(items, recette) — optionnel ; si absent, "Ajouter au
-//                                    journal" est masqué. items = ingrédients
-//                                    mis à l'échelle actuellement affichée.
+//   onAddToJournal(entry, recette) — optionnel ; si absent, "Ajouter au
+//                                    journal" est masqué. entry = ligne de
+//                                    journal de la recette entière, à
+//                                    l'échelle actuellement affichée.
 // ─────────────────────────────────────────────────────────────────────────────
 export default function RecipeDetailModal({ recette, ingredients, ingredientsLoading, onEdit, onDelete, onShare, onClose, onUpdateIngredient, onPlan, onAddToJournal, initialPortions }) {
   useBackButton(onClose)
@@ -262,6 +264,13 @@ export default function RecipeDetailModal({ recette, ingredients, ingredientsLoa
   )
 
   const totalIngredientsQty = scaledIngredients.reduce((s, i) => s + (i.qty_g || 0), 0)
+
+  // Une seule ligne dans le journal pour toute la recette, comme depuis la
+  // recherche ; les grammages ajustés ici sont gardés dans son détail.
+  const addToJournal = () => {
+    const items = scaledIngredients.map((s, i) => ({ ...s, qty_g_base: (ingredients[i].qty_g || 0) * factor }))
+    onAddToJournal(buildRecipeEntry({ recette, items, totalQtyG: totalIngredientsQty * (poidsRef / poidsCruG) }), recette)
+  }
 
   const scaleLabel =
     scale === '100g'  ? '100 g' :
@@ -655,7 +664,8 @@ export default function RecipeDetailModal({ recette, ingredients, ingredientsLoa
           {onAddToJournal && (
             <button
               className="btn-primary"
-              onClick={() => onAddToJournal(scaledIngredients, recette)}
+              onClick={addToJournal}
+              disabled={!(totalIngredientsQty > 0)}
               style={{ flex: '1 1 0%', width: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
             >
               <Plus size={17} /> Ajouter au journal

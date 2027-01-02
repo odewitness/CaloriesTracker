@@ -172,14 +172,14 @@ function recipeGlText(ev) {
   return glText(ev)
 }
 
-function RecipeGlycemic({ food, qty }) {
-  const { data, ctx } = useGlRecipe(food.id)
+function RecipeGlycemic({ food, qty, ingredientsDetail }) {
+  const { data, ctx } = useGlRecipe(food.id, true, ingredientsDetail)
   if (!data) return null
   const qtyG = parseFloat(qty) || 0
-  const ev = evaluateRecipe(recipeGlRows(data, qtyG), ctx)
+  const ev = evaluateRecipe(recipeGlRows(data, qtyG, ingredientsDetail), ctx)
   if (ev.sum.empty && qtyG > 0) return null
   const portionG = recipePortionG(data)
-  const evPortion = portionG ? evaluateRecipe(recipeGlRows(data, portionG), ctx) : null
+  const evPortion = portionG ? evaluateRecipe(recipeGlRows(data, portionG, ingredientsDetail), ctx) : null
   return <RecipeGlycemicCard ev={ev} qtyG={qtyG} evPortion={evPortion} portionG={portionG} />
 }
 
@@ -242,9 +242,10 @@ function RecipeGlycemicCard({ ev, qtyG, evPortion, portionG }) {
   )
 }
 
-export default function GlycemicPanel({ food, qty }) {
+// `ingredientsDetail` : journal.ingredients_detail d'une recette.
+export default function GlycemicPanel({ food, qty, ingredientsDetail = null }) {
   const { settings } = useSettings()
   if (!settings.glycemie?.enabled || !food) return null
-  if (food._source === 'recette') return food.id ? <RecipeGlycemic food={food} qty={qty} /> : null
+  if (food._source === 'recette') return food.id ? <RecipeGlycemic food={food} qty={qty} ingredientsDetail={ingredientsDetail} /> : null
   return <FoodGlycemic food={food} qty={qty} />
 }

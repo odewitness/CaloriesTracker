@@ -4,6 +4,7 @@ import { useAuth } from '../lib/AuthContext'
 import { addDaysStr } from '../lib/sleep'
 import { evaluateDayInflammation } from '../lib/inflammation'
 import { loadGlRecipes } from './useGlycemic'
+import { withReplacements } from '../lib/ingredientsDetail'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // useInflammationContext — ce qu'il faut charger pour noter des lignes de
@@ -63,7 +64,7 @@ async function loadRecipes(ids) {
 }
 
 export function useInflammationContext(rows, enabled = true) {
-  const customIds = enabled ? idsOf(rows, 'custom') : []
+  const customIds = enabled ? idsOf(withReplacements(rows), 'custom') : []
   const recipeIds = enabled ? idsOf(rows, 'recette') : []
   const version = useSyncExternalStore(subscribe, getVersion)
   const key = `${customIds.join(',')}|${recipeIds.join(',')}|${version}`
