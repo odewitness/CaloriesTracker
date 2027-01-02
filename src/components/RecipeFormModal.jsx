@@ -3,7 +3,7 @@ import { ArrowLeft, ChevronDown, Scale, ImagePlus, Trash2 } from 'lucide-react'
 import { useToast } from '../lib/toast'
 import { useAuth } from '../lib/AuthContext'
 import { saveRecette, sumIngredients, calcPer100g } from '../hooks/useRecipes'
-import { uploadRecipePhoto, removeRecipePhoto, recipePhotoUrl } from '../lib/recipePhoto'
+import { uploadRecipePhoto, copyRecipePhoto, removeRecipePhoto, recipePhotoUrl } from '../lib/recipePhoto'
 import { useBackButton } from '../hooks/useBackButton'
 import FoodPicker from './FoodPicker'
 import EditableFoodRow from './EditableFoodRow'
@@ -25,7 +25,13 @@ import { getRecipeCategoryIcon } from '../lib/categoryIcons'
 //   onSaved(id)  — callback appelé après sauvegarde réussie
 //   onClose      — ferme la modal
 // ─────────────────────────────────────────────────────────────────────────────
-export default function RecipeFormModal({ recette, ingredients: initIngredients = [], onSaved, onClose }) {
+// `duplicate` : `recette` et `ingredients` servent seulement à préremplir une
+// nouvelle recette. Rien n'est créé avant l'enregistrement, l'originale ne
+// change pas.
+export default function RecipeFormModal({ recette: sourceRecette, ingredients: initIngredients = [], duplicate = false, onSaved, onClose }) {
+  const recette = duplicate
+    ? { ...sourceRecette, id: null, nom: `${sourceRecette.nom} (copie)`, photo_updated_at: null }
+    : sourceRecette
   useBackButton(onClose)
   const toast  = useToast()
   const { user } = useAuth()
@@ -80,11 +86,15 @@ export default function RecipeFormModal({ recette, ingredients: initIngredients 
   const [pendingPhotoFile, setPendingPhotoFile] = useState(null)
   const [pendingPreview, setPendingPreview] = useState(null)
   const [photoBusy, setPhotoBusy] = useState(false)
+  // Duplication : photo de l'originale, recopiée à l'enregistrement sauf si
+  // elle est remplacée ou retirée d'ici là.
+  const [copyPhoto, setCopyPhoto] = useState(duplicate && !!sourceRecette?.photo_updated_at)
 
   useEffect(() => () => { if (pendingPreview) URL.revokeObjectURL(pendingPreview) }, [pendingPreview])
 
   const photoSrc = pendingPreview
     || (photoVersion ? recipePhotoUrl(recette?.id, photoVersion) : null)
+    || (copyPhoto ? recipePhotoUrl(sourceRecette.id, sourceRecette.photo_updated_at) : null)
 
   const handlePickPhoto = async (e) => {
     const file = e.target.files?.[0]
@@ -110,6 +120,7 @@ export default function RecipeFormModal({ recette, ingredients: initIngredients 
       if (error) { toast('Photo : suppression impossible'); return }
     }
     setPhotoVersion(null)
+    setCopyPhoto(false)
     setPendingPhotoFile(null)
     setPendingPreview(prev => { if (prev) URL.revokeObjectURL(prev); return null })
   }
@@ -182,12 +193,14 @@ export default function RecipeFormModal({ recette, ingredients: initIngredients 
     }
     // Photo choisie avant le 1ᵉʳ enregistrement : on l'envoie maintenant que
     // l'id est connu. Échec non bloquant — la recette est déjà sauvegardée.
-    if (pendingPhotoFile && id) {
-      const { error: photoErr } = await uploadRecipePhoto(id, pendingPhotoFile, user.id)
+    if ((pendingPhotoFile || copyPhoto) && id) {
+      const { error: photoErr } = pendingPhotoFile
+        ? await uploadRecipePhoto(id, pendingPhotoFile, user.id)
+        : await copyRecipePhoto(sourceRecette.id, id, user.id)
       if (photoErr) toast('Recette sauvegardée, mais la photo n\'a pas pu être envoyée')
     }
     setSaving(false)
-    toast(recette ? '✓ Recette modifiée !' : '✓ Recette sauvegardée !')
+    toast(duplicate ? '✓ Recette dupliquée !' : recette ? '✓ Recette modifiée !' : '✓ Recette sauvegardée !')
     onSaved(id)
   }
 
@@ -211,7 +224,7 @@ export default function RecipeFormModal({ recette, ingredients: initIngredients 
     <div className="page-modal">
       <div className="page-modal-header">
         <button className="btn-icon" onClick={onClose}><ArrowLeft size={20} color="var(--text-muted)" /></button>
-        <h2>{recette ? 'Modifier la recette' : 'Nouvelle recette'}</h2>
+        <h2>{duplicate ? 'Dupliquer la recette' : recette ? 'Modifier la recette' : 'Nouvelle recette'}</h2>
         <div style={{ width: 32 }} />
       </div>
 
@@ -561,7 +574,7 @@ export default function RecipeFormModal({ recette, ingredients: initIngredients 
 
         {/* ── Bouton sauvegarder ── */}
         <button className="btn-primary" onClick={save} disabled={saving} style={{ opacity: saving ? 0.7 : 1 }}>
-          {saving ? 'Sauvegarde...' : recette ? '💾 Enregistrer les modifications' : '💾 Sauvegarder la recette'}
+          {saving ? 'Sauvegarde...' : recette && !duplicate ? '💾 Enregistrer les modifications' : '💾 Sauvegarder la recette'}
         </button>
         <div style={{ fontSize: 12, color: 'var(--text-hint)', textAlign: 'center', marginTop: 10, marginBottom: 8 }}>
           La recette sera disponible dans la recherche pour l'ajouter au journal

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react'
-import { ArrowLeft, Pencil, MoreVertical, Trash2, Share2, Minus, Plus, CalendarPlus, Clock, Flame, Hourglass, Link2, BookOpen } from 'lucide-react'
+import { ArrowLeft, Pencil, MoreVertical, Trash2, Share2, Copy, Minus, Plus, CalendarPlus, Clock, Flame, Hourglass, Link2, BookOpen } from 'lucide-react'
 import NutrientPanel from './NutrientPanel'
 import FodmapPanel from './FodmapPanel'
 import { GlPill, RecipeRowsGlycemic } from './GlycemicPanel'
@@ -104,6 +104,7 @@ const SCALE_SEGMENTS = [
 //   recette              — objet recette (ligne Supabase)
 //   ingredients          — tableau des ingrédients (lignes recette_ingredients)
 //   onEdit()              — optionnel ; si absent, "Modifier" est masqué
+//   onDuplicate()         — optionnel ; si absent, "Dupliquer" est masqué
 //   onDelete()            — optionnel ; si absent, "Supprimer" est masqué
 //   onClose()
 //   onUpdateIngredient(id, patch) — optionnel, persiste l'ajustement du
@@ -114,7 +115,7 @@ const SCALE_SEGMENTS = [
 //                                    journal de la recette entière, à
 //                                    l'échelle actuellement affichée.
 // ─────────────────────────────────────────────────────────────────────────────
-export default function RecipeDetailModal({ recette, ingredients, ingredientsLoading, onEdit, onDelete, onShare, onClose, onUpdateIngredient, onPlan, onAddToJournal, initialPortions }) {
+export default function RecipeDetailModal({ recette, ingredients, ingredientsLoading, onEdit, onDuplicate, onDelete, onShare, onClose, onUpdateIngredient, onPlan, onAddToJournal, initialPortions }) {
   useBackButton(onClose)
   const [selectedIngredient, setSelectedIngredient] = useState(null)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -325,13 +326,21 @@ export default function RecipeDetailModal({ recette, ingredients, ingredientsLoa
           {onEdit && (
             <button className="btn-icon" onClick={onEdit} style={{ color: 'var(--text-hint)' }}><Pencil size={18} /></button>
           )}
-          {(onDelete || onShare) && (
+          {(onDuplicate || onDelete || onShare) && (
             <>
               <button className="btn-icon" onClick={() => setMenuOpen(o => !o)} style={{ color: 'var(--text-hint)' }}><MoreVertical size={18} /></button>
               {menuOpen && (
                 <>
                   <div style={{ position: 'fixed', inset: 0, zIndex: 9 }} onClick={() => setMenuOpen(false)} />
                   <div className="card" style={{ position: 'absolute', top: 38, right: 0, zIndex: 10, padding: 4, minWidth: 170 }}>
+                    {onDuplicate && (
+                      <button
+                        onClick={() => { setMenuOpen(false); onDuplicate() }}
+                        style={{ width: '100%', textAlign: 'left', padding: '9px 10px', borderRadius: 8, fontSize: 13, fontWeight: 600, color: 'var(--text)', display: 'flex', alignItems: 'center', gap: 8 }}
+                      >
+                        <Copy size={14} /> Dupliquer
+                      </button>
+                    )}
                     {onShare && (
                       <button
                         onClick={() => { setMenuOpen(false); onShare() }}

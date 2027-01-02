@@ -51,6 +51,20 @@ export async function uploadRecipePhoto(recetteId, file, userId) {
   return { photoUpdatedAt }
 }
 
+// Recopie la photo d'une recette sur une autre (duplication) : chaque recette a
+// son propre fichier, donc changer ou supprimer l'une ne touche pas l'autre.
+// Paramètre d'URL dédié + no-store : ne pas retomber sur la réponse mise en
+// cache par la balise <img>, illisible depuis fetch.
+export async function copyRecipePhoto(fromRecetteId, toRecetteId, userId) {
+  try {
+    const res = await fetch(`${recipePhotoUrl(fromRecetteId)}?copie=${Date.now()}`, { cache: 'no-store' })
+    if (!res.ok) return { error: 'Photo introuvable' }
+    return await uploadRecipePhoto(toRecetteId, await res.blob(), userId)
+  } catch (e) {
+    return { error: e.message || 'Photo illisible' }
+  }
+}
+
 export async function removeRecipePhoto(recetteId, userId) {
   if (!recetteId) return { error: 'Recette inconnue' }
   const { error: rmErr } = await supabase.storage.from(RECIPE_PHOTO_BUCKET).remove([recipePhotoPath(recetteId)])

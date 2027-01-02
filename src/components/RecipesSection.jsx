@@ -1,5 +1,5 @@
 import React, { forwardRef, useImperativeHandle, useState, useMemo } from 'react'
-import { ChevronDown, Trash2, Share2, Pencil, X, Search, ArrowUpDown, UtensilsCrossed, MoreVertical, Clock, Settings } from 'lucide-react'
+import { ChevronDown, Trash2, Share2, Copy, Pencil, X, Search, ArrowUpDown, UtensilsCrossed, MoreVertical, Clock, Settings } from 'lucide-react'
 import { useToast } from '../lib/toast'
 import { useConfirm } from '../lib/confirm'
 import { useAuth } from '../lib/AuthContext'
@@ -50,7 +50,7 @@ import EmptyState from './EmptyState'
 // fodmap : recipePortionFodmap de la recette, null si désactivé ou pas chargé.
 // inflammation : recipeInflammation de la recette, idem.
 // regimes : recipeRegimes de la recette (« sans gluten »…), null pendant le chargement.
-function RecipeCard({ recette, ingredients, prefs, glycemicCtx = null, fodmap = null, inflammation = null, regimes = null, onOpen, onEdit, onDelete, onShare }) {
+function RecipeCard({ recette, ingredients, prefs, glycemicCtx = null, fodmap = null, inflammation = null, regimes = null, onOpen, onEdit, onDuplicate, onDelete, onShare }) {
   const [expanded, setExpanded] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const hasIngredients = ingredients && ingredients.length > 0
@@ -135,6 +135,12 @@ function RecipeCard({ recette, ingredients, prefs, glycemicCtx = null, fodmap = 
                   style={{ width: '100%', textAlign: 'left', padding: '9px 10px', borderRadius: 8, fontSize: 13, fontWeight: 600, color: 'var(--text)', display: 'flex', alignItems: 'center', gap: 8 }}
                 >
                   <Pencil size={14} /> Modifier
+                </button>
+                <button
+                  onClick={e => { e.stopPropagation(); setMenuOpen(false); onDuplicate(recette) }}
+                  style={{ width: '100%', textAlign: 'left', padding: '9px 10px', borderRadius: 8, fontSize: 13, fontWeight: 600, color: 'var(--text)', display: 'flex', alignItems: 'center', gap: 8 }}
+                >
+                  <Copy size={14} /> Dupliquer
                 </button>
                 <button
                   onClick={e => { e.stopPropagation(); setMenuOpen(false); onShare(recette) }}
@@ -243,8 +249,9 @@ function RecipeCard({ recette, ingredients, prefs, glycemicCtx = null, fodmap = 
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Wrapper pour charger ingrédients + afficher RecipeFormModal en édition
+// (ou prérempli pour une copie, avec `duplicate`)
 // ─────────────────────────────────────────────────────────────────────────────
-function RecipeEditWrapper({ recette, onSaved, onClose }) {
+function RecipeEditWrapper({ recette, duplicate, onSaved, onClose }) {
   const { ingredients, loading } = useRecetteDetail(recette.id)
   if (loading) return (
     <div className="page-modal">
@@ -256,7 +263,7 @@ function RecipeEditWrapper({ recette, onSaved, onClose }) {
       <Loader />
     </div>
   )
-  return <RecipeFormModal recette={recette} ingredients={ingredients} onSaved={onSaved} onClose={onClose} />
+  return <RecipeFormModal recette={recette} ingredients={ingredients} duplicate={duplicate} onSaved={onSaved} onClose={onClose} />
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -524,6 +531,7 @@ const RecipesSection = forwardRef(function RecipesSection({ active }, ref) {
                             regimes={regimesById?.[r.id]}
                             onOpen={(rec) => setRecipeModal({ type: 'detail', recette: rec })}
                             onEdit={(rec) => setRecipeModal({ type: 'edit', recette: rec })}
+                            onDuplicate={(rec) => setRecipeModal({ type: 'duplicate', recette: rec })}
                             onDelete={() => handleDeleteRecette(r)}
                             onShare={handleShareFromCard}
                           />
@@ -543,6 +551,7 @@ const RecipesSection = forwardRef(function RecipesSection({ active }, ref) {
                         regimes={regimesById?.[r.id]}
                         onOpen={(rec) => setRecipeModal({ type: 'detail', recette: rec })}
                         onEdit={(rec) => setRecipeModal({ type: 'edit', recette: rec })}
+                        onDuplicate={(rec) => setRecipeModal({ type: 'duplicate', recette: rec })}
                         onDelete={() => handleDeleteRecette(r)}
                         onShare={handleShareFromCard}
                       />
@@ -573,6 +582,7 @@ const RecipesSection = forwardRef(function RecipesSection({ active }, ref) {
           recetteId={recipeModal.recette.id}
           initialRecette={recipeModal.recette}
           onEdit={() => setRecipeModal({ type: 'edit', recette: recipeModal.recette })}
+          onDuplicate={() => setRecipeModal({ type: 'duplicate', recette: recipeModal.recette })}
           onDelete={async () => {
             if (await handleDeleteRecette(recipeModal.recette)) setRecipeModal(null)
           }}
@@ -614,10 +624,11 @@ const RecipesSection = forwardRef(function RecipesSection({ active }, ref) {
         />
       )}
 
-      {/* Édition recette */}
-      {recipeModal?.type === 'edit' && recipeModal.recette && (
+      {/* Édition ou duplication d'une recette */}
+      {(recipeModal?.type === 'edit' || recipeModal?.type === 'duplicate') && recipeModal.recette && (
         <RecipeEditWrapper
           recette={recipeModal.recette}
+          duplicate={recipeModal.type === 'duplicate'}
           onSaved={() => { setRecipeModal(null); refetchRecettes() }}
           onClose={() => setRecipeModal(null)}
         />

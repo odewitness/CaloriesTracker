@@ -8,6 +8,11 @@
 export const CHANGELOG = [
   {
     date: '2027-01-02',
+    title: 'Dupliquer une recette',
+    description: "Dans le menu « ⋮ » d'une recette, tu peux maintenant choisir « Dupliquer » : une copie s'ouvre avec les mêmes ingrédients, les mêmes étapes et la même photo. Tu changes ce que tu veux, tu enregistres, et la recette d'origine reste comme elle était.",
+  },
+  {
+    date: '2027-01-02',
     title: 'Planifier un complément : seulement tes compléments',
     description: "Dans le calendrier, quand tu planifies un complément, tu vois directement la liste de tes compléments, sans aliments ni recettes au milieu. C'est pareil quand tu en ajoutes un à ta journée, et la recherche ne tient plus compte des accents.",
   },

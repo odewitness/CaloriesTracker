@@ -18,13 +18,14 @@ import Loader from './Loader'
 //                   le temps que les ingrédients arrivent.
 //   onClose()
 //   onEdit()        — optionnel ; si absent, le bouton "Modifier" est masqué
+//   onDuplicate()   — optionnel ; si absent, l'item "Dupliquer" est masqué
 //   onDelete()      — optionnel ; si absent, le bouton "Supprimer" est masqué
 //   onShare()       — optionnel ; si absent, l'item "Partager" est masqué
 //   onPlan(source)  — optionnel ; si absent, le bouton "Planifier" est masqué
 //   onAddToJournal(entry, recette) — optionnel ; si absent, le bouton
 //                   "Ajouter au journal" est masqué
 // ─────────────────────────────────────────────────────────────────────────────
-export default function RecipeDetailWrapper({ recetteId, initialRecette, onEdit, onDelete, onShare, onClose, onPlan, onAddToJournal, initialPortions }) {
+export default function RecipeDetailWrapper({ recetteId, initialRecette, onEdit, onDuplicate, onDelete, onShare, onClose, onPlan, onAddToJournal, initialPortions }) {
   const { recette, ingredients, loading, updateIngredient } = useRecetteDetail(recetteId)
   // La recette rechargée fait autorité, mais on retombe sur `initialRecette`
   // pour `photo_updated_at` s'il manque (ex. juste après l'ajout d'une photo,
@@ -53,6 +54,7 @@ export default function RecipeDetailWrapper({ recetteId, initialRecette, onEdit,
       ingredients={ingredients}
       ingredientsLoading={loading}
       onEdit={onEdit}
+      onDuplicate={onDuplicate}
       onDelete={onDelete}
       onShare={onShare ? () => onShare(displayRecette, ingredients) : undefined}
       onClose={onClose}
